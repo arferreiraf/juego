@@ -1,0 +1,74 @@
+name: Deploy Web Build to GitHub Pages
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Cache Godot 4.8-stable Linux binary and Web templates
+        id: godot-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/godot-4.8-stable
+          key: godot-4.8-stable-web-linux-v1
+
+      - name: Download Godot 4.8-stable and Web templates (on cache miss)
+        if: steps.godot-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/.cache/godot-4.8-stable/templates
+          curl -fsSL -o /tmp/godot.zip "https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip"
+          unzip -q -o /tmp/godot.zip -d ~/.cache/godot-4.8-stable/
+          chmod +x ~/.cache/godot-4.8-stable/Godot_v4.8-stable_linux.x86_64
+          rm -f /tmp/godot.zip
+
+          curl -fsSL -o /tmp/templates.tpz "https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_export_templates.tpz"
+          unzip -q -o -j /tmp/templates.tpz "templates/web_nothreads_release.zip" "templates/web_nothreads_debug.zip" "templates/version.txt" -d ~/.cache/godot-4.8-stable/templates/
+          rm -f /tmp/templates.tpz
+
+      - name: Install export templates into Godot user data dir
+        run: |
+          mkdir -p "$HOME/.local/share/godot/export_templates/4.8.stable"
+          cp -f ~/.cache/godot-4.8-stable/templates/* "$HOME/.local/share/godot/export_templates/4.8.stable/"
+
+      - name: Import project resources and export Web (HTML5)
+        run: |
+          mkdir -p build/web
+          ~/.cache/godot-4.8-stable/Godot_v4.8-stable_linux.x86_64 --headless --path . --import
+          ~/.cache/godot-4.8-stable/Godot_v4.8-stable_linux.x86_64 --headless --path . --export-release "Web" build/web/index.html
+          test -s build/web/index.html
+          test -s build/web/index.js
+          test -s build/web/index.wasm
+          test -s build/web/index.pck
+
+      - name: Upload GitHub Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/web
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

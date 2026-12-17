@@ -71,7 +71,11 @@ func _apply_retro_styles() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if allow_input_toggle and event.is_action_pressed("ui_cancel"):
+	var is_p_toggle: bool = false
+	if event is InputEventKey:
+		var key_ev: InputEventKey = event as InputEventKey
+		is_p_toggle = key_ev.pressed and not key_ev.echo and key_ev.keycode == KEY_P
+	if allow_input_toggle and (event.is_action_pressed("ui_cancel") or is_p_toggle):
 		toggle_pause()
 		get_viewport().set_input_as_handled()
 		return

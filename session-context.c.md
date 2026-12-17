@@ -43,3 +43,11 @@
   & "C:\Users\ETCON-OPE\AppData\Local\Programs\Godot4\Godot_v4.8-stable_win64_console.exe" --headless --path . -s res://addons/gut/gut_cmdln.gd -gdir=res://tests -ginclude_subdirs -gexit
   ```
 - **Resultado:** **60/60 tests PASS (1392 asserts)** across **13 test scripts**, 0 errores, 0 warnings (`IMPORT_EXIT=0`, `QUIT_EXIT=0`, `GUT_EXIT=0`).
+
+## Fase 4: Exportación Web (HTML5) y GitHub Pages
+- **Export Templates 4.8-stable:** Instalados en `%APPDATA%\Godot\export_templates\4.8.stable\` (`web_nothreads_release.zip`, `web_nothreads_debug.zip`).
+- **`export_presets.cfg`:** Preset `"Web"` single-threaded (`variant/thread_support=false`), `html/canvas_resize_policy=2`, `html/focus_canvas_on_start=true`, excluyendo `addons/gut/*`, `tests/*` y `*.md`.
+- **`project.godot`:** Activado `textures/vram_compression/import_etc2_astc=true` bajo `[rendering]` manteniendo `gl_compatibility`, las 7 Physics Layers y el Input Map intactos.
+- **Ergonomía Web:** `PauseOverlay` acepta `P` además de `Esc` (`ui_cancel`) para pausar sin salir de pantalla completa en navegadores.
+- **Workflow CI/CD:** `.github/workflows/deploy-pages.yml` descarga y cachea Godot `4.8-stable` Linux + Web templates, exporta `build/web/index.html` y publica en `github-pages` (`https://arferreiraf.github.io/juego/`).
+- **Verificación Local:** Export Web exitoso (`index.html`, `index.js`, `index.wasm`, `index.pck`) y suite GUT `60/60` PASS (`1392` asserts, exit code `0`).

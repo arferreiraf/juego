@@ -8,7 +8,7 @@ Remake moderno 2D inspirado en *Balloon Fight* (1984), desarrollado en **Godot 4
 - **Peligros Completos:** Agua con **Pez Gigante** (FSM de 3 fases: `IDLE -> TELEGRAPH -> LUNGE` con burbujas, salto mordedor y salpicaduras) y **StormCloud** anti-stall que dispara chispas eléctricas rebotadoras (`LightningSpark`).
 - **Bonus Stage (cada 3 oleadas):** Escenario de 20 segundos con 4 tuberías retro que lanzan 20 globos oscilantes (`+300` c/u y `+5000 PERFECT!` al reventar `20/20`), compatible con 1P y 2P.
 - **Balloon Trip:** Modo infinito de scroll horizontal continuo con generador justo (`TripSpawner`, hueco vertical libre garantizado `>= 76 px`), globos en combo, burbujas de slow-mo (`+300`) y récord dedicado.
-- **Pause & Game Over Overlays:** Menú de pausa (`Esc`) y pantalla de resumen con insignia parpadeante `NEW HIGH SCORE!`, restaurando siempre `get_tree().paused = false` y `Engine.time_scale = 1.0`.
+- **Pause & Game Over Overlays:** Menú de pausa (`Esc` o `P` en navegador) y pantalla de resumen con insignia parpadeante `NEW HIGH SCORE!`, restaurando siempre `get_tree().paused = false` y `Engine.time_scale = 1.0`.
 - **Juice Procedural:** `VFXManager` (partículas, burbujas, screen-shake y mini hitstop) y `SFXSynthesizer` (10 efectos 16-bit mono generados en RAM sin archivos externos).
 
 ## Entorno Local Verificado
@@ -16,9 +16,20 @@ Remake moderno 2D inspirado en *Balloon Fight* (1984), desarrollado en **Godot 4
 - **Binario GUI:** `C:\Users\ETCON-OPE\AppData\Local\Programs\Godot4\Godot_v4.8-stable_win64.exe`
 - **Binario Consola:** `C:\Users\ETCON-OPE\AppData\Local\Programs\Godot4\Godot_v4.8-stable_win64_console.exe`
 
-## Cómo Jugar (PowerShell)
+## Jugar Online (GitHub Pages)
+- **URL Pública:** https://arferreiraf.github.io/juego/ *(desplegada automáticamente por `.github/workflows/deploy-pages.yml` en cada push a `main`)*.
+
+## Cómo Jugar en Local (PowerShell)
 ```powershell
 & "C:\Users\ETCON-OPE\AppData\Local\Programs\Godot4\Godot_v4.8-stable_win64.exe" --path "C:\Users\ETCON-OPE\desktop\dev\juego"
+```
+
+## Exportar y Probar Build Web (HTML5) en Local
+```powershell
+New-Item -ItemType Directory -Force -Path build\web | Out-Null
+& "C:\Users\ETCON-OPE\AppData\Local\Programs\Godot4\Godot_v4.8-stable_win64_console.exe" --headless --path . --export-release "Web" build/web/index.html
+python -m http.server 8000 --directory build/web
+# Abrir http://localhost:8000 en el navegador
 ```
 
 ## Controles
@@ -28,7 +39,7 @@ Remake moderno 2D inspirado en *Balloon Fight* (1984), desarrollado en **Godot 4
 - **Jugador 2 (2P Co-op & Bonus Stage):**
   - Moverse: `J` / `L` (Gamepad 1 D-Pad / Stick Izq)
   - Aletear: `I` o `/` (Gamepad 1 Botón A)
-- **Pausa:** `Esc` (`ui_cancel`)
+- **Pausa:** `Esc` (`ui_cancel`) o `P` (ideal en navegador / pantalla completa)
 - **Reinicio rápido:** `R`
 
 ## Estructura del Proyecto
