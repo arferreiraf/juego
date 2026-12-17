@@ -8,6 +8,7 @@ signal balloon_stomped(hurtbox: BalloonHurtbox, bounce_velocity: Vector2)
 @export var flight_config: FlightConfig
 @export var owner_entity: Node
 
+var is_active: bool = true
 var _last_victim_frame: Dictionary = {}
 
 
@@ -24,12 +25,16 @@ func get_owner_entity() -> Node:
 
 
 func set_active(active: bool) -> void:
+	is_active = active
 	set_deferred("monitoring", active)
-	if is_inside_tree():
-		monitoring = active
+	for child: Node in get_children():
+		if child is CollisionShape2D:
+			(child as CollisionShape2D).set_deferred("disabled", not active)
 
 
 func try_stomp_area(area: Area2D) -> bool:
+	if not is_active:
+		return false
 	if not (area is BalloonHurtbox):
 		return false
 	var hurtbox: BalloonHurtbox = area as BalloonHurtbox

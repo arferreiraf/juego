@@ -60,34 +60,34 @@ func _enter_state(next_state: State) -> void:
 
 	match next_state:
 		State.INFLATE:
-			collision_layer = 16
-			collision_mask = 19
+			set_deferred("collision_layer", 16)
+			set_deferred("collision_mask", 19)
 			_hurtbox.reset_balloons(1)
 			_hurtbox.set_vulnerable(false)
 			_feet.set_active(false)
 			_visual.inflate_progress = 0.1
 		State.FLY:
-			collision_layer = 16
-			collision_mask = 19
+			set_deferred("collision_layer", 16)
+			set_deferred("collision_mask", 19)
 			_hurtbox.reset_balloons(1)
 			_hurtbox.set_vulnerable(true)
 			_feet.set_active(true)
 			_ai_flap_timer = 0.15
 		State.PARACHUTE:
-			collision_layer = 16
-			collision_mask = 19
+			set_deferred("collision_layer", 16)
+			set_deferred("collision_mask", 19)
 			_hurtbox.set_vulnerable(false)
 			_feet.set_active(false)
 			_sway_time = 0.0
 		State.LANDED:
-			collision_layer = 16
-			collision_mask = 19
+			set_deferred("collision_layer", 16)
+			set_deferred("collision_mask", 19)
 			_hurtbox.set_vulnerable(false)
 			_feet.set_active(false)
 			velocity = Vector2.ZERO
 		State.DEFEATED:
-			collision_layer = 0
-			collision_mask = 0
+			set_deferred("collision_layer", 0)
+			set_deferred("collision_mask", 0)
 			_hurtbox.set_vulnerable(false)
 			_feet.set_active(false)
 			velocity = Vector2(velocity.x * 0.4, -75.0)

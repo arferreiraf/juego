@@ -135,7 +135,7 @@ func die(cause: String) -> void:
 		return
 	is_dead = true
 	balloon_count = 0
-	collision_mask = 0
+	set_deferred("collision_mask", 0)
 	_hurtbox.set_vulnerable(false)
 	_feet.set_active(false)
 	EventBus.player_died.emit(self, cause)
@@ -145,7 +145,7 @@ func _on_balloon_popped(_attacker: Node, remaining: int) -> void:
 	balloon_count = remaining
 	_visual.balloon_count = remaining
 	if remaining <= 0:
-		collision_mask = 0
+		set_deferred("collision_mask", 0)
 		_hurtbox.set_vulnerable(false)
 		_feet.set_active(false)
 

@@ -36,8 +36,9 @@ func reset_balloons(count: int = -1) -> void:
 func set_vulnerable(active: bool) -> void:
 	is_vulnerable = active
 	set_deferred("monitorable", active)
-	if is_inside_tree():
-		monitorable = active
+	for child: Node in get_children():
+		if child is CollisionShape2D:
+			(child as CollisionShape2D).set_deferred("disabled", not active)
 
 
 func receive_hit(attacker: Node) -> bool:
