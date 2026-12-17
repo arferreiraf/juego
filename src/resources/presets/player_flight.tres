@@ -1,0 +1,32 @@
+[gd_resource type="Resource" script_class="FlightConfig" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/resources/flight_config.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+gravity_two_balloons = 180.0
+gravity_one_balloon = 260.0
+gravity_no_balloons = 680.0
+terminal_fall_two = 165.0
+terminal_fall_one = 220.0
+terminal_fall_no_balloons = 360.0
+flap_impulse_two_balloons = -115.0
+flap_impulse_one_balloon = -90.0
+max_upward_speed_two = -195.0
+max_upward_speed_one = -155.0
+flap_cooldown_sec = 0.10
+air_horizontal_accel = 280.0
+air_horizontal_drag = 45.0
+max_horizontal_speed_two = 145.0
+max_horizontal_speed_one = 120.0
+ground_walk_speed = 110.0
+ground_friction = 520.0
+body_bounce_restitution = 0.85
+body_bounce_min_speed = 130.0
+stomp_bounce_impulse = -140.0
+inflate_duration_sec = 1.6
+landed_reinflate_delay_sec = 3.0
+parachute_fall_speed = 48.0
+parachute_sway_speed = 3.2
+parachute_sway_amplitude = 36.0
+ai_flap_interval_sec = 0.42
