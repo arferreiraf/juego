@@ -9,7 +9,7 @@ script = ExtResource("1")
 offset_left = 12.0
 offset_top = 6.0
 offset_right = 628.0
-offset_bottom = 28.0
+offset_bottom = 26.0
 
 [node name="ScoreLabel" type="Label" parent="TopBar"]
 layout_mode = 2
@@ -28,15 +28,24 @@ size_flags_horizontal = 3
 horizontal_alignment = 2
 text = "LIVES: 3"
 
+[node name="LevelLabel" type="Label" parent="."]
+modulate = Color(1, 0.96, 0.82, 0.85)
+offset_left = 140.0
+offset_top = 24.0
+offset_right = 500.0
+offset_bottom = 42.0
+horizontal_alignment = 1
+text = "SKYLINE CLASSIC"
+
 [node name="BannerLabel" type="Label" parent="."]
 visible = false
-offset_left = 140.0
+offset_left = 80.0
 offset_top = 152.0
-offset_right = 500.0
-offset_bottom = 208.0
+offset_right = 560.0
+offset_bottom = 212.0
 horizontal_alignment = 1
 vertical_alignment = 1
-text = "WAVE 1"
+text = "WAVE 1 - SKYLINE CLASSIC"
 
 [node name="HintLabel" type="Label" parent="."]
 modulate = Color(1, 1, 1, 0.55)
