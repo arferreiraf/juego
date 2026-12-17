@@ -31,4 +31,6 @@ Remake moderno 2D inspirado en *Balloon Fight* (1984), desarrollado en **Godot 4
 - `tests/`: Suite de tests unitarios y de integración en `--headless`.
 
 ## Tests Headless (PowerShell)
-_(Se actualizará con el comando exacto al cerrar el Hito 2)_
+```powershell
+& "C:\Users\ETCON-OPE\AppData\Local\Programs\Godot4\Godot_v4.8-stable_win64_console.exe" --headless --path . -s res://addons/gut/gut_cmdln.gd -gdir=res://tests -ginclude_subdirs -gexit
+```

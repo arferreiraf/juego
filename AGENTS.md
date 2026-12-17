@@ -49,5 +49,7 @@ Strict engineering rules and runtime paths for autonomous and human contributors
   ```powershell
   & "C:\Users\ETCON-OPE\AppData\Local\Programs\Godot4\Godot_v4.8-stable_win64_console.exe" --headless --path . --quit
   ```
-- **Run Headless Tests:**
-  _(To be updated in Hito 2 after verifying GUT / test runner)_
+- **Run Headless Tests (GUT v9.6.1):**
+  ```powershell
+  & "C:\Users\ETCON-OPE\AppData\Local\Programs\Godot4\Godot_v4.8-stable_win64_console.exe" --headless --path . -s res://addons/gut/gut_cmdln.gd -gdir=res://tests -ginclude_subdirs -gexit
+  ```
