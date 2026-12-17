@@ -3,9 +3,19 @@ extends CharacterBody2D
 
 ## Kinematic arcade player with 2-1-0 balloon flight, screen wrap, and combat zones.
 
-@export var player_index: int = 1
+const FEET_MASK_ENEMIES_ONLY: int = 32
+const FEET_MASK_WITH_FRIENDLY_POP: int = 36 # enemy_balloons (32) | player_balloons (4)
+
+@export var player_index: int = 1 : set = _set_player_index
+@export var friendly_fire_pop: bool = true : set = set_friendly_fire_pop
 @export var flight_config: FlightConfig
 @export var invulnerability_duration: float = 2.0
+
+var player_id: int:
+	get:
+		return player_index
+	set(value):
+		player_index = value
 
 var balloon_count: int = 2
 var is_dead: bool = false
@@ -21,6 +31,50 @@ var _flap_tween: Tween
 @onready var _mirror_visual: PlayerVisual = $MirrorVisual as PlayerVisual
 
 
+func _set_player_index(value: int) -> void:
+	player_index = clampi(value, 1, 2)
+	if _visual != null:
+		_visual.player_index = player_index
+		_visual.queue_redraw()
+	if _mirror_visual != null:
+		_mirror_visual.player_index = player_index
+		_mirror_visual.queue_redraw()
+
+
+func get_input_prefix() -> String:
+	return "p1_" if player_index == 1 else "p2_"
+
+
+func set_friendly_fire_pop(enabled: bool) -> void:
+	friendly_fire_pop = enabled
+	_apply_friendly_fire_mask()
+
+
+func _apply_friendly_fire_mask() -> void:
+	if _feet == null:
+		return
+	var target_mask: int = FEET_MASK_WITH_FRIENDLY_POP if friendly_fire_pop else FEET_MASK_ENEMIES_ONLY
+	_feet.set_deferred("collision_mask", target_mask)
+
+
+func can_pop_target(target_owner: Node) -> bool:
+	if target_owner == null or target_owner == self:
+		return false
+	if target_owner is Player:
+		var other_player: Player = target_owner as Player
+		return friendly_fire_pop and other_player.friendly_fire_pop
+	return true
+
+
+func can_be_popped_by(attacker: Node) -> bool:
+	if attacker == self:
+		return false
+	if attacker is Player:
+		var other_player: Player = attacker as Player
+		return friendly_fire_pop and other_player.friendly_fire_pop
+	return true
+
+
 func _ready() -> void:
 	if flight_config == null:
 		flight_config = load("res://src/resources/presets/player_flight.tres") as FlightConfig
@@ -30,6 +84,7 @@ func _ready() -> void:
 	_visual.player_index = player_index
 	_mirror_visual.player_index = player_index
 	_mirror_visual.visible = false
+	_apply_friendly_fire_mask()
 
 	_hurtbox.max_balloons = 2
 	_hurtbox.reset_balloons(2)
@@ -55,6 +110,7 @@ func reset_for_spawn(spawn_pos: Vector2, grant_invuln: bool = true) -> void:
 	_hurtbox.reset_balloons(2)
 	_hurtbox.set_vulnerable(not grant_invuln)
 	_feet.set_active(true)
+	_apply_friendly_fire_mask()
 	_flight_motor.reset_cooldown()
 	_visual.flap_timer = 0.0
 	_visual.victory_timer = 0.0
@@ -83,7 +139,7 @@ func _physics_process(delta: float) -> void:
 			if balloon_count > 0:
 				_hurtbox.set_vulnerable(true)
 
-	var prefix: String = "p1_" if player_index == 1 else "p2_"
+	var prefix: String = get_input_prefix()
 	var input_x: float = 0.0
 	var flap_pressed: bool = false
 	if balloon_count > 0:
@@ -162,7 +218,10 @@ func die(cause: String) -> void:
 	EventBus.player_died.emit(self, cause)
 
 
-func _on_balloon_popped(_attacker: Node, remaining: int) -> void:
+func _on_balloon_popped(attacker: Node, remaining: int) -> void:
+	if attacker != null and not can_be_popped_by(attacker):
+		_hurtbox.reset_balloons(balloon_count)
+		return
 	balloon_count = remaining
 	_visual.balloon_count = remaining
 	if remaining <= 0:

@@ -6,6 +6,16 @@ extends Node2D
 
 enum FaceExpression { HAPPY, EFFORT, NERVOUS, VICTORY, PANIC }
 
+const P1_BALLOON_COLOR: Color = Color("#FA4757")
+const P1_HELMET_COLOR: Color = Color("#FA4757")
+const P1_SCARF_COLOR: Color = Color("#FFD93D")
+const P1_SUIT_COLOR: Color = Color("#2563EB")
+
+const P2_BALLOON_COLOR: Color = Color("#26B8FF")
+const P2_HELMET_COLOR: Color = Color("#26B8FF")
+const P2_SCARF_COLOR: Color = Color("#7CFF5B")
+const P2_SUIT_COLOR: Color = Color("#5B3FD1")
+
 @export var player_index: int = 1
 
 var balloon_count: int = 2 : set = _set_balloon_count
@@ -57,6 +67,26 @@ func update_expression() -> void:
 		current_expression = FaceExpression.HAPPY
 
 
+func get_balloon_color() -> Color:
+	return P1_BALLOON_COLOR if player_index == 1 else P2_BALLOON_COLOR
+
+
+func get_helmet_color() -> Color:
+	return P1_HELMET_COLOR if player_index == 1 else P2_HELMET_COLOR
+
+
+func get_scarf_color() -> Color:
+	return P1_SCARF_COLOR if player_index == 1 else P2_SCARF_COLOR
+
+
+func get_suit_color() -> Color:
+	return P1_SUIT_COLOR if player_index == 1 else P2_SUIT_COLOR
+
+
+func get_badge_text() -> String:
+	return "P1" if player_index == 1 else "P2"
+
+
 func sync_from(other: PlayerVisual) -> void:
 	player_index = other.player_index
 	balloon_count = other.balloon_count
@@ -97,13 +127,13 @@ func _draw() -> void:
 		return
 
 	var dir: float = 1.0 if facing_dir >= 0.0 else -1.0
-	var primary_balloon: Color = Color(0.98, 0.28, 0.34) if player_index == 1 else Color(0.22, 0.48, 0.98)
-	var suit_color: Color = Color(0.18, 0.62, 0.94) if player_index == 1 else Color(0.95, 0.54, 0.16)
+	var primary_balloon: Color = get_balloon_color()
+	var suit_color: Color = get_suit_color()
 	var suit_dark: Color = suit_color.darkened(0.32)
-	var scarf_color: Color = Color(0.96, 0.24, 0.32) if player_index == 1 else Color(0.99, 0.82, 0.22)
-	var helmet_color: Color = Color(0.76, 0.47, 0.22) if player_index == 1 else Color(0.30, 0.38, 0.56)
-	var helmet_trim: Color = Color(0.95, 0.90, 0.78)
-	var goggle_lens: Color = Color(0.42, 0.90, 1.0) if player_index == 1 else Color(1.0, 0.88, 0.42)
+	var scarf_color: Color = get_scarf_color()
+	var helmet_color: Color = get_helmet_color()
+	var helmet_trim: Color = Color(0.98, 0.94, 0.82)
+	var goggle_lens: Color = Color(0.98, 0.92, 0.45) if player_index == 1 else Color(0.68, 1.0, 0.72)
 	var skin_color: Color = Color(0.98, 0.83, 0.68)
 	var boot_color: Color = Color(0.34, 0.20, 0.12)
 	var outline_color: Color = Color(0.10, 0.11, 0.18)
@@ -177,6 +207,9 @@ func _draw() -> void:
 
 	# 8. Expression (eyes, mouth, sweat drop, victory sparkles)
 	_draw_expression(dir, outline_color)
+
+	# 9. Subtle P1 / P2 badge indicator above balloons or head
+	_draw_player_badge(primary_balloon, scarf_color)
 
 
 func _draw_scarf(dir: float, scarf_color: Color) -> void:
@@ -353,3 +386,31 @@ func _draw_spiral_eye(center: Vector2, radius: float, phase: float, ink: Color) 
 func _draw_tiny_sparkle(center: Vector2, size: float, color: Color) -> void:
 	draw_line(center + Vector2(-size, 0.0), center + Vector2(size, 0.0), color, 1.0)
 	draw_line(center + Vector2(0.0, -size), center + Vector2(0.0, size), color, 1.0)
+
+
+func _draw_player_badge(accent_color: Color, text_color: Color) -> void:
+	var badge_y: float = -32.0 if balloon_count > 0 else -20.0
+	var pill_rect: Rect2 = Rect2(-7.5, badge_y - 4.0, 15.0, 7.5)
+	draw_rect(pill_rect, Color(0.06, 0.08, 0.16, 0.72))
+	draw_rect(pill_rect, Color(accent_color.r, accent_color.g, accent_color.b, 0.85), false, 1.0)
+
+	# Crisp micro vector glyph "P" at left half
+	var px: float = -5.0
+	var py: float = badge_y - 2.2
+	draw_line(Vector2(px, py), Vector2(px, py + 4.0), text_color, 1.0)
+	draw_line(Vector2(px, py), Vector2(px + 2.5, py), text_color, 1.0)
+	draw_line(Vector2(px + 2.5, py), Vector2(px + 2.5, py + 2.0), text_color, 1.0)
+	draw_line(Vector2(px, py + 2.0), Vector2(px + 2.5, py + 2.0), text_color, 1.0)
+
+	# Crisp micro vector glyph "1" or "2" at right half
+	var dx: float = 1.0
+	if player_index == 1:
+		draw_line(Vector2(dx + 1.5, py), Vector2(dx + 1.5, py + 4.0), text_color, 1.0)
+		draw_line(Vector2(dx + 0.5, py + 1.0), Vector2(dx + 1.5, py), text_color, 1.0)
+		draw_line(Vector2(dx, py + 4.0), Vector2(dx + 3.0, py + 4.0), text_color, 1.0)
+	else:
+		draw_line(Vector2(dx, py), Vector2(dx + 3.0, py), text_color, 1.0)
+		draw_line(Vector2(dx + 3.0, py), Vector2(dx + 3.0, py + 2.0), text_color, 1.0)
+		draw_line(Vector2(dx, py + 2.0), Vector2(dx + 3.0, py + 2.0), text_color, 1.0)
+		draw_line(Vector2(dx, py + 2.0), Vector2(dx, py + 4.0), text_color, 1.0)
+		draw_line(Vector2(dx, py + 4.0), Vector2(dx + 3.0, py + 4.0), text_color, 1.0)
