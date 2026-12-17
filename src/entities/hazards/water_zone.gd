@@ -3,16 +3,27 @@ extends Node2D
 
 ## Bottom water surface kill zone + open-water Giant Fish hover hazard (Layer 7).
 
+enum FishPhase { IDLE, TELEGRAPH, LUNGE }
+
+const WATER_SURFACE_Y: float = 336.0
+const FISH_BASE_Y: float = 354.0
+const FISH_LEAP_HEIGHT: float = 62.0
+
 @export var fish_trigger_time: float = 1.2
+@export var fish_telegraph_duration: float = 0.45
 @export var fish_lunge_duration: float = 0.55
+@export var fish_bite_radius_x: float = 38.0
 
 var _wave_time: float = 0.0
 var _dwell_timers: Dictionary = {}
-var _fish_active: bool = false
-var _fish_pos: Vector2 = Vector2(320.0, 360.0)
+var _fish_phase: FishPhase = FishPhase.IDLE
+var _fish_locked_x: float = 320.0
+var _fish_pos: Vector2 = Vector2(320.0, FISH_BASE_Y)
 var _fish_timer: float = 0.0
+var _fish_lunge_progress: float = 0.0
 var _fish_target: Node2D = null
 var _fish_bite_checked: bool = false
+var _splash_droplets: Array[Dictionary] = []
 
 @onready var _surface_area: Area2D = $SurfaceKillArea as Area2D
 @onready var _hover_area: Area2D = $FishHoverArea as Area2D
@@ -23,48 +34,151 @@ func _ready() -> void:
 	_hover_area.body_exited.connect(_on_hover_body_exited)
 
 
+func get_fish_phase() -> FishPhase:
+	return _fish_phase
+
+
+func get_fish_position() -> Vector2:
+	return _fish_pos
+
+
+func get_active_splash_count() -> int:
+	return _splash_droplets.size()
+
+
 func _physics_process(delta: float) -> void:
 	_wave_time += delta
-	var bodies: Array[Node2D] = _hover_area.get_overlapping_bodies()
-	for body: Node2D in bodies:
-		if not is_instance_valid(body):
-			continue
-		var id: int = body.get_instance_id()
-		var t: float = float(_dwell_timers.get(id, 0.0)) + delta
-		_dwell_timers[id] = t
-		if t >= fish_trigger_time and not _fish_active:
-			_trigger_fish_lunge(body)
+	_update_splash_droplets(delta)
 
-	if _fish_active:
-		_fish_timer += delta
-		var progress: float = clampf(_fish_timer / maxf(0.1, fish_lunge_duration), 0.0, 1.0)
-		var arc_y: float = sin(progress * PI) * 52.0
-		_fish_pos.y = 352.0 - arc_y
-		if progress >= 0.5 and not _fish_bite_checked:
-			_fish_bite_checked = true
-			if is_instance_valid(_fish_target) and _hover_area.overlaps_body(_fish_target):
-				if _fish_target.has_method("on_water_entered"):
-					_fish_target.call("on_water_entered")
-		if progress >= 1.0:
-			_fish_active = false
-			_fish_target = null
+	if _fish_phase == FishPhase.IDLE:
+		var bodies: Array[Node2D] = _hover_area.get_overlapping_bodies()
+		for body: Node2D in bodies:
+			if not is_instance_valid(body):
+				continue
+			if _is_body_dead(body):
+				_dwell_timers.erase(body.get_instance_id())
+				continue
+			var id: int = body.get_instance_id()
+			var t: float = float(_dwell_timers.get(id, 0.0)) + delta
+			_dwell_timers[id] = t
+			if t >= fish_trigger_time and _fish_phase == FishPhase.IDLE:
+				_start_fish_telegraph(body)
+				break
+
+	match _fish_phase:
+		FishPhase.TELEGRAPH:
+			_fish_timer += delta
+			_fish_pos = Vector2(_fish_locked_x, FISH_BASE_Y)
+			if _fish_timer >= maxf(0.05, fish_telegraph_duration):
+				_start_fish_lunge()
+		FishPhase.LUNGE:
+			_fish_timer += delta
+			var progress: float = clampf(_fish_timer / maxf(0.05, fish_lunge_duration), 0.0, 1.0)
+			_fish_lunge_progress = progress
+			var arc_y: float = sin(progress * PI) * FISH_LEAP_HEIGHT
+			_fish_pos = Vector2(_fish_locked_x, FISH_BASE_Y - arc_y)
+			if progress >= 0.45 and not _fish_bite_checked:
+				_fish_bite_checked = true
+				_try_fish_bite()
+			if progress >= 1.0:
+				_finish_fish_lunge()
+		_:
+			pass
 
 	queue_redraw()
 
 
-func _trigger_fish_lunge(target: Node2D) -> void:
-	_fish_active = true
+func _is_body_dead(body: Node) -> bool:
+	var dead_val: Variant = body.get("is_dead")
+	return dead_val is bool and bool(dead_val)
+
+
+func _start_fish_telegraph(target: Node2D) -> void:
+	_fish_phase = FishPhase.TELEGRAPH
 	_fish_timer = 0.0
+	_fish_lunge_progress = 0.0
 	_fish_bite_checked = false
 	_fish_target = target
-	_fish_pos = Vector2(clampf(target.global_position.x, 160.0, 480.0), 352.0)
+	_fish_locked_x = clampf(target.global_position.x, 156.0, 484.0)
+	_fish_pos = Vector2(_fish_locked_x, FISH_BASE_Y)
 	_dwell_timers[target.get_instance_id()] = 0.0
-	EventBus.hazard_triggered.emit(&"giant_fish", target, _fish_pos)
+
+	var surface_pos: Vector2 = Vector2(_fish_locked_x, WATER_SURFACE_Y)
+	if EventBus.has_signal("fish_attack_started"):
+		EventBus.emit_signal("fish_attack_started", target, surface_pos)
+	EventBus.hazard_triggered.emit(&"giant_fish", target, surface_pos)
+
+
+func _start_fish_lunge() -> void:
+	_fish_phase = FishPhase.LUNGE
+	_fish_timer = 0.0
+	_fish_lunge_progress = 0.0
+	_fish_bite_checked = false
+	_spawn_splash_droplets(Vector2(_fish_locked_x, WATER_SURFACE_Y), 10, 1.0)
+
+
+func _try_fish_bite() -> void:
+	if not is_instance_valid(_fish_target):
+		return
+	if _is_body_dead(_fish_target):
+		return
+	if not _hover_area.overlaps_body(_fish_target):
+		return
+	if absf(_fish_target.global_position.x - _fish_locked_x) > fish_bite_radius_x:
+		return
+	if _fish_target.has_method("on_water_entered"):
+		_fish_target.call("on_water_entered")
+
+
+func _finish_fish_lunge() -> void:
+	_spawn_splash_droplets(Vector2(_fish_locked_x, WATER_SURFACE_Y), 14, 1.15)
+	_fish_phase = FishPhase.IDLE
+	_fish_timer = 0.0
+	_fish_lunge_progress = 0.0
+	_fish_bite_checked = false
+	_fish_target = null
+	_fish_pos = Vector2(_fish_locked_x, FISH_BASE_Y)
+	_dwell_timers.clear()
+
+
+func _spawn_splash_droplets(origin: Vector2, count: int, power: float) -> void:
+	for i: int in range(count):
+		var frac: float = (float(i) / maxf(1.0, float(count - 1))) * 2.0 - 1.0
+		var vx: float = frac * 68.0 * power
+		var vy: float = -(82.0 + (1.0 - absf(frac)) * 64.0) * power
+		_splash_droplets.append({
+			"pos": origin + Vector2(frac * 10.0, -2.0),
+			"vel": Vector2(vx, vy),
+			"age": 0.0,
+			"lifetime": 0.42 + (1.0 - absf(frac)) * 0.14,
+			"size": 2.4 if (i % 2 == 0) else 3.2,
+		})
+
+
+func _update_splash_droplets(delta: float) -> void:
+	if _splash_droplets.is_empty():
+		return
+	var idx: int = _splash_droplets.size() - 1
+	while idx >= 0:
+		var drop: Dictionary = _splash_droplets[idx]
+		var age: float = float(drop["age"]) + delta
+		var lifetime: float = float(drop["lifetime"])
+		if age >= lifetime:
+			_splash_droplets.remove_at(idx)
+		else:
+			var vel: Vector2 = drop["vel"] as Vector2
+			vel.y += 320.0 * delta
+			var pos: Vector2 = (drop["pos"] as Vector2) + vel * delta
+			drop["age"] = age
+			drop["vel"] = vel
+			drop["pos"] = pos
+		idx -= 1
 
 
 func trigger_surface_hit(body: Node2D) -> void:
 	if body == null:
 		return
+	_spawn_splash_droplets(Vector2(body.global_position.x, WATER_SURFACE_Y), 10, 0.9)
 	EventBus.hazard_triggered.emit(&"water_splash", body, body.global_position)
 	if body.has_method("on_water_entered"):
 		body.call("on_water_entered")
@@ -80,25 +194,194 @@ func _on_hover_body_exited(body: Node2D) -> void:
 
 
 func _draw() -> void:
+	# Giant fish leaps behind the foreground water wave crest
+	if _fish_phase == FishPhase.LUNGE:
+		_draw_giant_fish()
+
 	# Water body
-	draw_rect(Rect2(0.0, 336.0, 640.0, 28.0), Color(0.07, 0.25, 0.58, 0.92))
+	draw_rect(Rect2(0.0, WATER_SURFACE_Y, 640.0, 28.0), Color(0.07, 0.25, 0.58, 0.92))
+
 	# Animated wave crest
 	var points: PackedVector2Array = PackedVector2Array()
 	for i: int in range(33):
 		var x: float = float(i) * 20.0
-		var y: float = 336.0 + sin(_wave_time * 4.2 + float(i) * 0.6) * 2.5
+		var y: float = WATER_SURFACE_Y + sin(_wave_time * 4.2 + float(i) * 0.6) * 2.5
 		points.append(Vector2(x, y))
 	draw_polyline(points, Color(0.35, 0.78, 1.0), 2.5)
 
-	# Giant fish silhouette during lunge
-	if _fish_active:
-		draw_circle(_fish_pos, 16.0, Color(0.95, 0.36, 0.22))
-		draw_circle(_fish_pos + Vector2(6.0, -4.0), 3.0, Color(1.0, 0.95, 0.8))
-		draw_polygon(
-			PackedVector2Array([
-				_fish_pos + Vector2(-14.0, 0.0),
-				_fish_pos + Vector2(-24.0, -9.0),
-				_fish_pos + Vector2(-24.0, 9.0)
-			]),
-			PackedColorArray([Color(0.95, 0.36, 0.22), Color(0.95, 0.36, 0.22), Color(0.95, 0.36, 0.22)])
+	# Agitated telegraph bubbles & expanding ripple rings at locked X
+	if _fish_phase == FishPhase.TELEGRAPH:
+		_draw_fish_telegraph()
+
+	# Splash droplets from lunge breach, re-entry, and surface hits
+	_draw_splash_droplets()
+
+
+func _draw_fish_telegraph() -> void:
+	var t: float = clampf(_fish_timer / maxf(0.05, fish_telegraph_duration), 0.0, 1.0)
+	var center: Vector2 = Vector2(_fish_locked_x, WATER_SURFACE_Y)
+
+	# Expanding surface ripple rings
+	for ring_i: int in range(3):
+		var ring_phase: float = fposmod(t * 2.2 + float(ring_i) * 0.33, 1.0)
+		var rx: float = lerpf(8.0, 34.0, ring_phase)
+		var alpha: float = (1.0 - ring_phase) * 0.90
+		draw_line(
+			center + Vector2(-rx, 1.0),
+			center + Vector2(rx, 1.0),
+			Color(0.75, 0.97, 1.0, alpha),
+			2.0
 		)
+		draw_arc(
+			center + Vector2(0.0, 2.0),
+			rx * 0.65,
+			PI * 1.05,
+			PI * 1.95,
+			14,
+			Color(0.45, 0.90, 1.0, alpha * 0.85),
+			1.5
+		)
+
+	# Agitated bubbling foam beads rising around target X
+	for b_i: int in range(7):
+		var spread: float = (float(b_i) - 3.0) * 7.5
+		var bob_phase: float = fposmod(_wave_time * 6.5 + float(b_i) * 0.37, 1.0)
+		var bx: float = _fish_locked_x + spread + sin(_wave_time * 14.0 + float(b_i)) * 2.5
+		var by: float = WATER_SURFACE_Y - bob_phase * (10.0 + t * 10.0)
+		var br: float = 2.0 + (1.0 - bob_phase) * 2.4
+		draw_circle(Vector2(bx, by), br, Color(0.86, 0.98, 1.0, 0.85 * (1.0 - bob_phase * 0.5)))
+		draw_arc(Vector2(bx, by), br, 0.0, TAU, 10, Color(0.35, 0.85, 1.0, 0.9), 1.0)
+
+	# Ominous peeking coral-red snout glow just beneath the surface
+	var glow_alpha: float = 0.25 + 0.55 * t
+	draw_circle(Vector2(_fish_locked_x, WATER_SURFACE_Y + 6.0 - t * 4.0), 8.0 + t * 4.0, Color(0.95, 0.32, 0.20, glow_alpha * 0.55))
+
+
+func _draw_giant_fish() -> void:
+	var p: float = _fish_lunge_progress
+	var body_col: Color = Color(0.95, 0.32, 0.20)
+	var dorsal_col: Color = Color(0.76, 0.16, 0.16)
+	var belly_col: Color = Color(1.0, 0.84, 0.62)
+	var outline_col: Color = Color(0.22, 0.05, 0.08)
+
+	# Fish pitches slightly right while ascending, snaps upright at apex, tilts down on dive
+	var tilt: float = lerpf(-0.18, 0.22, p)
+	var jaw_open: float = 0.0
+	if p < 0.45:
+		jaw_open = lerpf(0.35, 1.0, p / 0.45)
+	elif p < 0.62:
+		jaw_open = lerpf(1.0, 0.08, (p - 0.45) / 0.17)
+	else:
+		jaw_open = 0.08
+
+	var tail_wag: float = sin(_wave_time * 28.0) * 4.0
+	var c: Vector2 = _fish_pos
+
+	# Helper transform around fish center
+	var cos_t: float = cos(tilt)
+	var sin_t: float = sin(tilt)
+
+	# Forked tail fin (below body)
+	var tail_pts: PackedVector2Array = PackedVector2Array([
+		c + _rot(Vector2(-5.0, 16.0), cos_t, sin_t),
+		c + _rot(Vector2(-18.0 + tail_wag, 32.0), cos_t, sin_t),
+		c + _rot(Vector2(0.0 + tail_wag * 0.5, 25.0), cos_t, sin_t),
+		c + _rot(Vector2(18.0 + tail_wag, 32.0), cos_t, sin_t),
+		c + _rot(Vector2(5.0, 16.0), cos_t, sin_t),
+	])
+	draw_colored_polygon(tail_pts, dorsal_col)
+
+	# Side pectoral fins
+	var left_fin: PackedVector2Array = PackedVector2Array([
+		c + _rot(Vector2(-14.0, 2.0), cos_t, sin_t),
+		c + _rot(Vector2(-28.0, 11.0), cos_t, sin_t),
+		c + _rot(Vector2(-12.0, 14.0), cos_t, sin_t),
+	])
+	var right_fin: PackedVector2Array = PackedVector2Array([
+		c + _rot(Vector2(14.0, 2.0), cos_t, sin_t),
+		c + _rot(Vector2(28.0, 11.0), cos_t, sin_t),
+		c + _rot(Vector2(12.0, 14.0), cos_t, sin_t),
+	])
+	draw_colored_polygon(left_fin, dorsal_col)
+	draw_colored_polygon(right_fin, dorsal_col)
+
+	# Main plump oval body + outline + lighter belly
+	draw_circle(c + _rot(Vector2(0.0, 2.0), cos_t, sin_t), 19.5, outline_col)
+	draw_circle(c + _rot(Vector2(0.0, 2.0), cos_t, sin_t), 18.0, body_col)
+	draw_circle(c + _rot(Vector2(0.0, 6.0), cos_t, sin_t), 12.0, belly_col)
+
+	# Dark cavernous mouth interior when jaws open upward
+	var jaw_spread: float = 4.0 + jaw_open * 13.0
+	var mouth_pts: PackedVector2Array = PackedVector2Array([
+		c + _rot(Vector2(-jaw_spread, -14.0 - jaw_open * 6.0), cos_t, sin_t),
+		c + _rot(Vector2(0.0, -3.0), cos_t, sin_t),
+		c + _rot(Vector2(jaw_spread, -14.0 - jaw_open * 6.0), cos_t, sin_t),
+	])
+	draw_colored_polygon(mouth_pts, Color(0.28, 0.04, 0.10))
+
+	# Upper left & right snapping jaw plates
+	var left_jaw: PackedVector2Array = PackedVector2Array([
+		c + _rot(Vector2(-17.0, -4.0), cos_t, sin_t),
+		c + _rot(Vector2(-jaw_spread - 3.0, -16.0 - jaw_open * 6.0), cos_t, sin_t),
+		c + _rot(Vector2(-jaw_spread + 4.0, -14.0 - jaw_open * 4.0), cos_t, sin_t),
+		c + _rot(Vector2(-4.0, -4.0), cos_t, sin_t),
+	])
+	var right_jaw: PackedVector2Array = PackedVector2Array([
+		c + _rot(Vector2(17.0, -4.0), cos_t, sin_t),
+		c + _rot(Vector2(jaw_spread + 3.0, -16.0 - jaw_open * 6.0), cos_t, sin_t),
+		c + _rot(Vector2(jaw_spread - 4.0, -14.0 - jaw_open * 4.0), cos_t, sin_t),
+		c + _rot(Vector2(4.0, -4.0), cos_t, sin_t),
+	])
+	draw_colored_polygon(left_jaw, body_col)
+	draw_colored_polygon(right_jaw, body_col)
+
+	# Sharp white arcade teeth along both jaws
+	if jaw_open > 0.12:
+		for ti: int in range(3):
+			var frac: float = float(ti) / 2.0
+			var lx: float = lerpf(-jaw_spread + 1.0, -4.0, frac)
+			var ly: float = lerpf(-15.0 - jaw_open * 5.0, -6.0, frac)
+			var l_tooth: PackedVector2Array = PackedVector2Array([
+				c + _rot(Vector2(lx - 1.5, ly), cos_t, sin_t),
+				c + _rot(Vector2(lx + 3.0, ly + 1.5), cos_t, sin_t),
+				c + _rot(Vector2(lx, ly + 3.5), cos_t, sin_t),
+			])
+			draw_colored_polygon(l_tooth, Color(1.0, 0.98, 0.92))
+
+			var rx: float = -lx
+			var r_tooth: PackedVector2Array = PackedVector2Array([
+				c + _rot(Vector2(rx + 1.5, ly), cos_t, sin_t),
+				c + _rot(Vector2(rx - 3.0, ly + 1.5), cos_t, sin_t),
+				c + _rot(Vector2(rx, ly + 3.5), cos_t, sin_t),
+			])
+			draw_colored_polygon(r_tooth, Color(1.0, 0.98, 0.92))
+
+	# Big expressive eyes with fierce brows
+	for side: float in [-1.0, 1.0]:
+		var eye_pos: Vector2 = c + _rot(Vector2(side * 8.0, -2.0), cos_t, sin_t)
+		draw_circle(eye_pos, 4.6, outline_col)
+		draw_circle(eye_pos, 3.8, Color(1.0, 0.98, 0.92))
+		draw_circle(eye_pos + _rot(Vector2(0.0, -1.2), cos_t, sin_t), 2.0, Color(0.08, 0.08, 0.14))
+		draw_circle(eye_pos + _rot(Vector2(-1.0, -2.0), cos_t, sin_t), 0.9, Color(1.0, 1.0, 1.0))
+		draw_line(
+			c + _rot(Vector2(side * 12.0, -6.5), cos_t, sin_t),
+			c + _rot(Vector2(side * 4.0, -4.5), cos_t, sin_t),
+			outline_col,
+			1.8
+		)
+
+
+func _rot(v: Vector2, cos_a: float, sin_a: float) -> Vector2:
+	return Vector2(v.x * cos_a - v.y * sin_a, v.x * sin_a + v.y * cos_a)
+
+
+func _draw_splash_droplets() -> void:
+	for drop: Dictionary in _splash_droplets:
+		var age: float = float(drop["age"])
+		var lifetime: float = maxf(0.01, float(drop["lifetime"]))
+		var t: float = clampf(age / lifetime, 0.0, 1.0)
+		var pos: Vector2 = drop["pos"] as Vector2
+		var sz: float = float(drop["size"]) * (1.0 - 0.35 * t)
+		var alpha: float = 1.0 - t
+		draw_circle(pos, sz, Color(0.58, 0.92, 1.0, alpha * 0.92))
+		draw_circle(pos + Vector2(-0.8, -0.8), maxf(0.8, sz * 0.35), Color(1.0, 1.0, 1.0, alpha * 0.85))

@@ -1,0 +1,7 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/entities/hazards/storm_cloud.gd" id="1"]
+
+[node name="StormCloud" type="Node2D"]
+position = Vector2(320, 60)
+script = ExtResource("1")
