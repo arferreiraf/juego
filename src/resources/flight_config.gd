@@ -38,3 +38,19 @@ extends Resource
 @export var parachute_sway_speed: float = 3.2
 @export var parachute_sway_amplitude: float = 36.0
 @export var ai_flap_interval_sec: float = 0.42
+
+@export_group("Enemy Flight AI")
+@export var ai_attack_height_offset: float = 34.0
+@export var ai_altitude_hysteresis: float = 14.0
+@export var ai_ceiling_margin: float = 42.0
+@export var ai_ceiling_flap_block_y: float = 32.0
+@export var ai_water_safe_y: float = 294.0
+@export var ai_water_emergency_fall_speed: float = 45.0
+@export var ai_swoop_horizontal_range: float = 55.0
+@export var ai_swoop_min_height_above: float = 12.0
+@export var ai_swoop_max_height_above: float = 75.0
+@export var ai_swoop_duration_sec: float = 0.55
+@export var ai_swoop_cooldown_sec: float = 1.05
+@export var ai_platform_evade_duration_sec: float = 0.65
+@export var ai_horizontal_deadzone: float = 8.0
+@export var ai_lead_time_sec: float = 0.0
