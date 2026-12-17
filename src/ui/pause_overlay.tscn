@@ -26,10 +26,10 @@ color = Color(0.03, 0.05, 0.12, 0.72)
 
 [node name="CenterPanel" type="PanelContainer" parent="Root"]
 layout_mode = 0
-offset_left = 188.0
-offset_top = 80.0
-offset_right = 452.0
-offset_bottom = 278.0
+offset_left = 184.0
+offset_top = 74.0
+offset_right = 456.0
+offset_bottom = 286.0
 
 [node name="Margin" type="MarginContainer" parent="Root/CenterPanel"]
 layout_mode = 2
@@ -49,21 +49,21 @@ text = "PAUSED"
 horizontal_alignment = 1
 
 [node name="ResumeButton" type="Button" parent="Root/CenterPanel/Margin/VBox"]
-custom_minimum_size = Vector2(0, 30)
+custom_minimum_size = Vector2(0, 34)
 layout_mode = 2
 text = "RESUME"
 
 [node name="RestartButton" type="Button" parent="Root/CenterPanel/Margin/VBox"]
-custom_minimum_size = Vector2(0, 30)
+custom_minimum_size = Vector2(0, 34)
 layout_mode = 2
 text = "RESTART"
 
 [node name="TitleButton" type="Button" parent="Root/CenterPanel/Margin/VBox"]
-custom_minimum_size = Vector2(0, 30)
+custom_minimum_size = Vector2(0, 34)
 layout_mode = 2
 text = "TITLE MENU"
 
 [node name="HintLabel" type="Label" parent="Root/CenterPanel/Margin/VBox"]
 layout_mode = 2
-text = "ESC: RESUME  |  ARROWS + ENTER: SELECT"
+text = "ESC / P: RESUME  |  TAP OR ENTER: SELECT"
 horizontal_alignment = 1

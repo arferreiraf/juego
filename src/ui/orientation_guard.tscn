@@ -1,0 +1,59 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/ui/orientation_guard.gd" id="1"]
+
+[node name="OrientationGuard" type="CanvasLayer"]
+process_mode = 3
+layer = 30
+visible = false
+script = ExtResource("1")
+
+[node name="Root" type="Control" parent="."]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_right = 640.0
+offset_bottom = 360.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Backdrop" type="ColorRect" parent="Root"]
+layout_mode = 0
+offset_right = 640.0
+offset_bottom = 360.0
+color = Color(0.02, 0.04, 0.10, 0.88)
+
+[node name="CenterPanel" type="PanelContainer" parent="Root"]
+layout_mode = 0
+offset_left = 120.0
+offset_top = 104.0
+offset_right = 520.0
+offset_bottom = 256.0
+
+[node name="Margin" type="MarginContainer" parent="Root/CenterPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 18
+theme_override_constants/margin_top = 14
+theme_override_constants/margin_right = 18
+theme_override_constants/margin_bottom = 14
+
+[node name="VBox" type="VBoxContainer" parent="Root/CenterPanel/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 10
+alignment = 1
+
+[node name="TitleLabel" type="Label" parent="Root/CenterPanel/Margin/VBox"]
+layout_mode = 2
+text = "ROTATE DEVICE TO LANDSCAPE"
+horizontal_alignment = 1
+
+[node name="SubLabel" type="Label" parent="Root/CenterPanel/Margin/VBox"]
+layout_mode = 2
+text = "BALLOON FIGHT REMIX IS DESIGNED FOR HORIZONTAL PLAY"
+horizontal_alignment = 1
+
+[node name="ContinueButton" type="Button" parent="Root/CenterPanel/Margin/VBox"]
+custom_minimum_size = Vector2(0, 30)
+layout_mode = 2
+text = "CONTINUE ANYWAY"

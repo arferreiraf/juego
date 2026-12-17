@@ -11,6 +11,7 @@ const STORM_CLOUD_SCENE: PackedScene = preload("res://src/entities/hazards/storm
 const BONUS_STAGE_SCENE: PackedScene = preload("res://src/modes/bonus_stage/bonus_stage.tscn")
 const PAUSE_OVERLAY_SCENE: PackedScene = preload("res://src/ui/pause_overlay.tscn")
 const GAME_OVER_OVERLAY_SCENE: PackedScene = preload("res://src/ui/game_over_overlay.tscn")
+const TOUCH_CONTROLS_SCENE: PackedScene = preload("res://src/ui/touch_controls.tscn")
 
 const TITLE_SCREEN_SCENE: String = "res://src/ui/title_screen.tscn"
 const VFX_MANAGER_PATH: String = "res://src/systems/vfx_manager.gd"
@@ -49,6 +50,7 @@ var _pending_wave_after_bonus: int = 1
 
 var _pause_overlay: PauseOverlay = null
 var _game_over_overlay: GameOverOverlay = null
+var _touch_controls: TouchControls = null
 
 @onready var _platforms_root: Node2D = $Platforms as Node2D
 @onready var _flippers_root: Node2D = $Flippers as Node2D
@@ -125,6 +127,13 @@ func _attach_overlays() -> void:
 		_game_over_overlay.play_again_requested.connect(start_new_game)
 		_game_over_overlay.title_requested.connect(_go_to_title)
 
+	_touch_controls = TOUCH_CONTROLS_SCENE.instantiate() as TouchControls
+	if _touch_controls != null:
+		_touch_controls.name = "TouchControls"
+		add_child(_touch_controls)
+		if _pause_overlay != null:
+			_touch_controls.pause_pressed.connect(_pause_overlay.toggle_pause)
+
 
 func _generate_atmosphere_props() -> void:
 	_stars.clear()
@@ -191,6 +200,8 @@ func start_new_game() -> void:
 			_pause_overlay.close_pause()
 	if _game_over_overlay != null:
 		_game_over_overlay.hide_overlay()
+	if _touch_controls != null:
+		_touch_controls.set_gameplay_blocked(false)
 
 	_wave_pending = false
 	_wave_token += 1
@@ -505,6 +516,8 @@ func _on_game_over(final_score: int) -> void:
 		_pause_overlay.allow_input_toggle = false
 		if _pause_overlay.is_paused():
 			_pause_overlay.close_pause()
+	if _touch_controls != null:
+		_touch_controls.set_gameplay_blocked(true)
 	var score_result: Dictionary = GameManager.submit_high_score("", final_score)
 	if _game_over_overlay != null:
 		_game_over_overlay.show_game_over(

@@ -40,6 +40,7 @@ python -m http.server 8000 --directory build/web
   - Moverse: `J` / `L` (Gamepad 1 D-Pad / Stick Izq)
   - Aletear: `I` o `/` (Gamepad 1 Botón A)
 - **Pausa:** `Esc` (`ui_cancel`) o `P` (ideal en navegador / pantalla completa)
+- **Móvil Horizontal (HTML5 Touch):** En dispositivos táctiles aparecen automáticamente un pad `◀` / `▶` (esquina inferior izquierda, con soporte de deslizamiento), botón `FLAP` multitouch (esquina inferior derecha) y botón `||` de pausa (arriba a la derecha), además de aviso de rotación si el teléfono está en vertical.
 - **Reinicio rápido:** `R`
 
 ## Estructura del Proyecto
@@ -49,7 +50,7 @@ python -m http.server 8000 --directory build/web
 - `src/systems/`: `VFXManager`, `SFXSynthesizer` (10 SFX procedurales) y `SaveManager` (JSON local).
 - `src/entities/`: `Player` (P1/P2), `Enemy` (FSM + 3 tiers), `WaterZone` (Pez Gigante), `FlipperBumper`, `StormCloud`, `LightningSpark`.
 - `src/modes/`: `classic_arena/`, `bonus_stage/`, `balloon_trip/`.
-- `src/ui/`: `TitleScreen`, `HUD`, `PauseOverlay`, `GameOverOverlay`.
+- `src/ui/`: `TitleScreen`, `HUD`, `PauseOverlay`, `GameOverOverlay`, `TouchControls`, `OrientationGuard`.
 - `tests/`: Suite completa de tests unitarios y de integración en `--headless` (GUT v9.6.1).
 
 ## Tests Headless (PowerShell)

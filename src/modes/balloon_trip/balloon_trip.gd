@@ -28,6 +28,7 @@ const SAVE_MANAGER_PATH: String = "res://src/systems/save_manager.gd"
 const TITLE_SCREEN_SCENE: String = "res://src/ui/title_screen.tscn"
 const PAUSE_OVERLAY_SCENE: PackedScene = preload("res://src/ui/pause_overlay.tscn")
 const GAME_OVER_OVERLAY_SCENE: PackedScene = preload("res://src/ui/game_over_overlay.tscn")
+const TOUCH_CONTROLS_SCENE: PackedScene = preload("res://src/ui/touch_controls.tscn")
 
 @export var base_scroll_speed: float = 68.0
 @export var max_scroll_speed: float = 155.0
@@ -64,6 +65,7 @@ var _sfx_synth: Node = null
 var _flap_tween: Tween = null
 var _pause_overlay: PauseOverlay = null
 var _game_over_overlay: GameOverOverlay = null
+var _touch_controls: TouchControls = null
 
 @onready var _runner: CharacterBody2D = $Runner as CharacterBody2D
 @onready var _flight_motor: FlightMotor2D = $Runner/FlightMotor2D as FlightMotor2D
@@ -114,6 +116,13 @@ func _attach_overlays() -> void:
 		add_child(_game_over_overlay)
 		_game_over_overlay.play_again_requested.connect(restart_trip)
 		_game_over_overlay.title_requested.connect(_go_to_title)
+
+	_touch_controls = TOUCH_CONTROLS_SCENE.instantiate() as TouchControls
+	if _touch_controls != null:
+		_touch_controls.name = "TouchControls"
+		add_child(_touch_controls)
+		if _pause_overlay != null:
+			_touch_controls.pause_pressed.connect(_pause_overlay.toggle_pause)
 
 
 func _go_to_title() -> void:
@@ -207,6 +216,8 @@ func restart_trip() -> void:
 			_pause_overlay.close_pause()
 	if _game_over_overlay != null:
 		_game_over_overlay.hide_overlay()
+	if _touch_controls != null:
+		_touch_controls.set_gameplay_blocked(false)
 	_score = 0
 	_distance_px = 0.0
 	_distance_m = 0
@@ -531,6 +542,8 @@ func _finish_trip(_cause: String) -> void:
 		_pause_overlay.allow_input_toggle = false
 		if _pause_overlay.is_paused():
 			_pause_overlay.close_pause()
+	if _touch_controls != null:
+		_touch_controls.set_gameplay_blocked(true)
 	var score_result: Dictionary = _save_best_score(_score)
 	_update_hud()
 

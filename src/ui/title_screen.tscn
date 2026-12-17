@@ -34,10 +34,10 @@ horizontal_alignment = 1
 
 [node name="MenuPanel" type="PanelContainer" parent="."]
 layout_mode = 0
-offset_left = 176.0
-offset_top = 96.0
-offset_right = 464.0
-offset_bottom = 248.0
+offset_left = 172.0
+offset_top = 92.0
+offset_right = 468.0
+offset_bottom = 252.0
 
 [node name="Margin" type="MarginContainer" parent="MenuPanel"]
 layout_mode = 2
@@ -52,22 +52,22 @@ theme_override_constants/separation = 6
 alignment = 1
 
 [node name="Classic1PButton" type="Button" parent="MenuPanel/Margin/MenuVBox"]
-custom_minimum_size = Vector2(0, 27)
+custom_minimum_size = Vector2(0, 30)
 layout_mode = 2
 text = "1P CLASSIC"
 
 [node name="Classic2PButton" type="Button" parent="MenuPanel/Margin/MenuVBox"]
-custom_minimum_size = Vector2(0, 27)
+custom_minimum_size = Vector2(0, 30)
 layout_mode = 2
 text = "2P COOP"
 
 [node name="BalloonTripButton" type="Button" parent="MenuPanel/Margin/MenuVBox"]
-custom_minimum_size = Vector2(0, 27)
+custom_minimum_size = Vector2(0, 30)
 layout_mode = 2
 text = "BALLOON TRIP"
 
 [node name="FriendlyPopButton" type="Button" parent="MenuPanel/Margin/MenuVBox"]
-custom_minimum_size = Vector2(0, 27)
+custom_minimum_size = Vector2(0, 30)
 layout_mode = 2
 text = "2P FRIENDLY POP: ON"
 

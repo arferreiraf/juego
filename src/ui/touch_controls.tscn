@@ -1,0 +1,19 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/ui/touch_controls.gd" id="1"]
+
+[node name="TouchControls" type="CanvasLayer"]
+process_mode = 3
+layer = 15
+script = ExtResource("1")
+
+[node name="ControlsView" type="Control" parent="."]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_right = 640.0
+offset_bottom = 360.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2

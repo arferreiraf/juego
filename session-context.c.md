@@ -51,3 +51,8 @@
 - **Ergonomía Web:** `PauseOverlay` acepta `P` además de `Esc` (`ui_cancel`) para pausar sin salir de pantalla completa en navegadores.
 - **Workflow CI/CD:** `.github/workflows/deploy-pages.yml` descarga y cachea Godot `4.8-stable` Linux + Web templates, exporta `build/web/index.html` y publica en `github-pages` (`https://arferreiraf.github.io/juego/`).
 - **Verificación Local:** Export Web exitoso (`index.html`, `index.js`, `index.wasm`, `index.pck`) y suite GUT `60/60` PASS (`1392` asserts, exit code `0`).
+
+## Soporte Móvil Horizontal (Multitouch HTML5)
+- **`TouchControls` (`src/ui/touch_controls.{gd,tscn}`):** `CanvasLayer` (capa 15) oculto en PC y activado automáticamente en dispositivos táctiles o al primer `InputEventScreenTouch`. Soporta multitouch simultáneo (`◀`/`▶` + `FLAP`), deslizamiento de pulgar izquierda/derecha sin despegarlo, botón de pausa `||`, y liberación segura de acciones (`Input.action_release`) al pausar, morir o salir de escena.
+- **`OrientationGuard` (`src/ui/orientation_guard.{gd,tscn}`):** `CanvasLayer` (capa 30) que detecta orientación vertical en dispositivos táctiles, muestra `"ROTATE DEVICE TO LANDSCAPE"`, pausa la partida activa y reanuda limpiamente al girar a horizontal.
+- **Integración & Menús:** Conectado en `ClassicArena`, `BalloonTrip`, `BonusStage` y `TitleScreen`; botones táctiles ampliados en `TitleScreen`, `PauseOverlay` y `GameOverOverlay`; CSS anti-zoom/anti-overscroll en `export_presets.cfg`.

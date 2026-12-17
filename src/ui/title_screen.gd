@@ -15,6 +15,7 @@ const MODE_BALLOON_TRIP: StringName = &"balloon_trip"
 
 const CLASSIC_ARENA_SCENE: String = "res://src/modes/classic_arena/classic_arena.tscn"
 const BALLOON_TRIP_SCENE: String = "res://src/modes/balloon_trip/balloon_trip.tscn"
+const ORIENTATION_GUARD_SCENE: PackedScene = preload("res://src/ui/orientation_guard.tscn")
 
 const MENU_BASE_LABELS: Array[String] = [
 	"1P CLASSIC",
@@ -33,6 +34,7 @@ var _stars: Array[Dictionary] = []
 var _clouds: Array[Dictionary] = []
 var _floating_balloons: Array[Dictionary] = []
 var _menu_buttons: Array[Button] = []
+var _orientation_guard: OrientationGuard = null
 
 @onready var _title_label: Label = $HeaderBox/TitleLabel as Label
 @onready var _subtitle_label: Label = $HeaderBox/SubtitleLabel as Label
@@ -72,7 +74,16 @@ func _ready() -> void:
 
 	_generate_background_props()
 	_apply_retro_styles()
+	_attach_orientation_guard()
 	refresh_ui()
+
+
+func _attach_orientation_guard() -> void:
+	_orientation_guard = ORIENTATION_GUARD_SCENE.instantiate() as OrientationGuard
+	if _orientation_guard != null:
+		_orientation_guard.name = "OrientationGuard"
+		_orientation_guard.pause_on_portrait = false
+		add_child(_orientation_guard)
 
 
 func set_save_manager(manager: SaveManager) -> void:

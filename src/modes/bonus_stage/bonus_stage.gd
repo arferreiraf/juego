@@ -7,6 +7,7 @@ extends Node2D
 signal bonus_stage_finished(bonus_score: int, perfect: bool)
 
 const PLAYER_SCENE: PackedScene = preload("res://src/entities/player/player.tscn")
+const TOUCH_CONTROLS_SCENE: PackedScene = preload("res://src/ui/touch_controls.tscn")
 
 const VIEWPORT_WIDTH: float = 640.0
 const VIEWPORT_HEIGHT: float = 360.0
@@ -56,6 +57,7 @@ var _bursts: Array[Dictionary] = []
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var _vfx_manager: Node = null
 var _sfx_synth: Node = null
+var _touch_controls: TouchControls = null
 
 @onready var _players_root: Node2D = $Players as Node2D
 @onready var _balloons_root: Node2D = $Balloons as Node2D
@@ -70,7 +72,17 @@ func _ready() -> void:
 	_rng.seed = 4040
 	_init_background()
 	_attach_optional_systems()
+	_attach_touch_controls_if_needed()
 	start_bonus_stage()
+
+
+func _attach_touch_controls_if_needed() -> void:
+	if is_inside_tree() and get_tree() != null and not get_tree().get_nodes_in_group("touch_controls").is_empty():
+		return
+	_touch_controls = TOUCH_CONTROLS_SCENE.instantiate() as TouchControls
+	if _touch_controls != null:
+		_touch_controls.name = "TouchControls"
+		add_child(_touch_controls)
 
 
 func _exit_tree() -> void:
@@ -384,6 +396,8 @@ func _finish_stage() -> void:
 		return
 	_stage_finished = true
 	Engine.time_scale = 1.0
+	if _touch_controls != null:
+		_touch_controls.set_gameplay_blocked(true)
 	_update_hud()
 
 	if _banner_label != null:
