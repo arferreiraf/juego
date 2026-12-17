@@ -1,0 +1,22 @@
+# Godot 4
+.godot/
+*.translation
+export_presets.cfg
+
+# Temporary & Logs
+*.tmp
+*.bak
+*.log
+*.swp
+
+# OS & Editors
+Thumbs.db
+Desktop.ini
+.DS_Store
+.vscode/
+.idea/
+
+# Binaries / Archives (never commit Godot executables)
+*.exe
+*.zip
+*.pck
