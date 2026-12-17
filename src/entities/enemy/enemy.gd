@@ -9,6 +9,7 @@ const POINTS_GROUND_OR_INFLATE: int = 500
 const POINTS_PARACHUTE_KICK: int = 750
 
 @export var flight_config: FlightConfig
+@export_range(1, 3) var tier: int = 1
 
 var current_state: State = State.INFLATE
 var _state_timer: float = 0.0
@@ -26,14 +27,33 @@ var _sway_time: float = 0.0
 func _ready() -> void:
 	if flight_config == null:
 		flight_config = load("res://src/resources/presets/enemy_tier1.tres") as FlightConfig
+	tier = clampi(tier, 1, 3)
 	_flight_motor.config = flight_config
 	_feet.flight_config = flight_config
+	_visual.tier = tier
+	_mirror_visual.tier = tier
 	_mirror_visual.visible = false
 
 	_hurtbox.max_balloons = 1
 	_hurtbox.popped.connect(_on_balloon_popped)
 	_feet.balloon_stomped.connect(_on_balloon_stomped)
 	_enter_state(State.INFLATE)
+
+
+func configure_tier(new_tier: int, new_config: FlightConfig = null) -> void:
+	tier = clampi(new_tier, 1, 3)
+	if new_config != null:
+		flight_config = new_config
+	if is_node_ready():
+		if _visual != null:
+			_visual.tier = tier
+		if _mirror_visual != null:
+			_mirror_visual.tier = tier
+		if new_config != null:
+			if _flight_motor != null:
+				_flight_motor.config = flight_config
+			if _feet != null:
+				_feet.flight_config = flight_config
 
 
 func get_state_name(s: State = current_state) -> StringName:
@@ -57,6 +77,8 @@ func _enter_state(next_state: State) -> void:
 	current_state = next_state
 	_state_timer = 0.0
 	_visual.state_name = new_name
+	if next_state != State.DEFEATED:
+		_visual.rotation = 0.0
 
 	match next_state:
 		State.INFLATE:
@@ -127,6 +149,7 @@ func _physics_process(delta: float) -> void:
 	elif current_state == State.FLY:
 		_handle_fly_collisions()
 
+	_visual.velocity = velocity
 	_screen_wrap.update_wrap(self, _visual, _mirror_visual)
 
 	if global_position.y > 410.0:
@@ -157,15 +180,22 @@ func _process_fly_ai(delta: float) -> void:
 		_ai_flap_timer = flight_config.ai_flap_interval_sec
 
 	velocity = _flight_motor.step_with_cooldown(velocity, input_x, want_flap, is_on_floor(), 1, delta)
+	if _flight_motor.did_flap_this_step:
+		_visual.flap_timer = 0.16
 
 
 func _handle_fly_collisions() -> void:
+	var bounced_bodies: Array[Object] = []
 	for i: int in get_slide_collision_count():
 		var col: KinematicCollision2D = get_slide_collision(i)
 		var collider: Object = col.get_collider()
 		if collider is CharacterBody2D:
 			var other: CharacterBody2D = collider as CharacterBody2D
 			velocity = FlightMotor2D.compute_body_bounce(velocity, other.velocity, col.get_normal(), flight_config)
+			if not bounced_bodies.has(other):
+				bounced_bodies.append(other)
+				if EventBus.has_signal("body_bounced"):
+					EventBus.emit_signal("body_bounced", self, other, global_position)
 
 
 func _find_nearest_player() -> Node2D:

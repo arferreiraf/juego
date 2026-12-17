@@ -35,7 +35,14 @@ func _ready() -> void:
 	_hurtbox.reset_balloons(2)
 	_hurtbox.popped.connect(_on_balloon_popped)
 	_feet.balloon_stomped.connect(_on_balloon_stomped)
+	if not EventBus.enemy_defeated.is_connected(_on_enemy_defeated):
+		EventBus.enemy_defeated.connect(_on_enemy_defeated)
 	reset_for_spawn(global_position, true)
+
+
+func _exit_tree() -> void:
+	if EventBus.enemy_defeated.is_connected(_on_enemy_defeated):
+		EventBus.enemy_defeated.disconnect(_on_enemy_defeated)
 
 
 func reset_for_spawn(spawn_pos: Vector2, grant_invuln: bool = true) -> void:
@@ -49,8 +56,12 @@ func reset_for_spawn(spawn_pos: Vector2, grant_invuln: bool = true) -> void:
 	_hurtbox.set_vulnerable(not grant_invuln)
 	_feet.set_active(true)
 	_flight_motor.reset_cooldown()
+	_visual.flap_timer = 0.0
+	_visual.victory_timer = 0.0
+	_visual.velocity = Vector2.ZERO
 	_visual.balloon_count = 2
 	_visual.scale = Vector2.ONE
+	_visual.update_expression()
 	if grant_invuln:
 		is_invulnerable = true
 		_invuln_timer = invulnerability_duration
@@ -93,10 +104,13 @@ func _physics_process(delta: float) -> void:
 
 	if _flight_motor.did_flap_this_step:
 		_play_flap_squash()
+		if EventBus.has_signal("entity_flapped"):
+			EventBus.emit_signal("entity_flapped", self, global_position)
 
 	move_and_slide()
 	_handle_slide_collisions()
 
+	_visual.velocity = velocity
 	_visual.balloon_count = balloon_count
 	_screen_wrap.update_wrap(self, _visual, _mirror_visual)
 
@@ -107,6 +121,7 @@ func _physics_process(delta: float) -> void:
 func _handle_slide_collisions() -> void:
 	if balloon_count <= 0:
 		return
+	var bounced_bodies: Array[Object] = []
 	for i: int in get_slide_collision_count():
 		var col: KinematicCollision2D = get_slide_collision(i)
 		var collider: Object = col.get_collider()
@@ -124,6 +139,10 @@ func _handle_slide_collisions() -> void:
 				col.get_normal(),
 				flight_config
 			)
+			if not bounced_bodies.has(other_body):
+				bounced_bodies.append(other_body)
+				if EventBus.has_signal("body_bounced"):
+					EventBus.emit_signal("body_bounced", self, other_body, global_position)
 
 
 func on_water_entered() -> void:
@@ -135,6 +154,8 @@ func die(cause: String) -> void:
 		return
 	is_dead = true
 	balloon_count = 0
+	_visual.balloon_count = 0
+	_visual.velocity = velocity
 	set_deferred("collision_mask", 0)
 	_hurtbox.set_vulnerable(false)
 	_feet.set_active(false)
@@ -152,10 +173,17 @@ func _on_balloon_popped(_attacker: Node, remaining: int) -> void:
 
 func _on_balloon_stomped(_hurtbox_hit: BalloonHurtbox, bounce_vel: Vector2) -> void:
 	velocity = bounce_vel
+	if not is_dead and balloon_count > 0:
+		_visual.trigger_victory(0.6)
+
+
+func _on_enemy_defeated(_enemy: Node, attacker: Node, _points: int) -> void:
+	if attacker == self and not is_dead and balloon_count > 0:
+		_visual.trigger_victory(0.6)
 
 
 func _play_flap_squash() -> void:
-	_visual.flap_timer = 0.14
+	_visual.trigger_flap(0.16)
 	if _flap_tween != null and _flap_tween.is_valid():
 		_flap_tween.kill()
 	_visual.scale = Vector2(1.18, 0.84)
