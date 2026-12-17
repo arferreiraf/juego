@@ -1,0 +1,105 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://src/modes/bonus_stage/bonus_stage.gd" id="1"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_ceiling"]
+size = Vector2(640, 16)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_floor"]
+size = Vector2(640, 18)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_pipe"]
+size = Vector2(36, 44)
+
+[node name="BonusStage" type="Node2D"]
+script = ExtResource("1")
+
+[node name="Geometry" type="Node2D" parent="."]
+
+[node name="Ceiling" type="StaticBody2D" parent="Geometry"]
+position = Vector2(320, -8)
+collision_layer = 1
+collision_mask = 0
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Geometry/Ceiling"]
+shape = SubResource("RectangleShape2D_ceiling")
+
+[node name="Floor" type="StaticBody2D" parent="Geometry"]
+position = Vector2(320, 351)
+collision_layer = 1
+collision_mask = 0
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Geometry/Floor"]
+shape = SubResource("RectangleShape2D_floor")
+
+[node name="Pipe0" type="StaticBody2D" parent="Geometry"]
+position = Vector2(120, 338)
+collision_layer = 1
+collision_mask = 0
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Geometry/Pipe0"]
+shape = SubResource("RectangleShape2D_pipe")
+
+[node name="Pipe1" type="StaticBody2D" parent="Geometry"]
+position = Vector2(250, 338)
+collision_layer = 1
+collision_mask = 0
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Geometry/Pipe1"]
+shape = SubResource("RectangleShape2D_pipe")
+
+[node name="Pipe2" type="StaticBody2D" parent="Geometry"]
+position = Vector2(390, 338)
+collision_layer = 1
+collision_mask = 0
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Geometry/Pipe2"]
+shape = SubResource("RectangleShape2D_pipe")
+
+[node name="Pipe3" type="StaticBody2D" parent="Geometry"]
+position = Vector2(520, 338)
+collision_layer = 1
+collision_mask = 0
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Geometry/Pipe3"]
+shape = SubResource("RectangleShape2D_pipe")
+
+[node name="Balloons" type="Node2D" parent="."]
+
+[node name="Players" type="Node2D" parent="."]
+
+[node name="HUD" type="CanvasLayer" parent="."]
+layer = 10
+
+[node name="TopBar" type="HBoxContainer" parent="HUD"]
+offset_left = 12.0
+offset_top = 6.0
+offset_right = 628.0
+offset_bottom = 26.0
+
+[node name="TimeLabel" type="Label" parent="HUD/TopBar"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "TIME: 20.0"
+
+[node name="BalloonsLabel" type="Label" parent="HUD/TopBar"]
+layout_mode = 2
+size_flags_horizontal = 3
+horizontal_alignment = 1
+text = "BALLOONS: 0 / 20"
+
+[node name="BonusLabel" type="Label" parent="HUD/TopBar"]
+layout_mode = 2
+size_flags_horizontal = 3
+horizontal_alignment = 2
+text = "BONUS: 0000"
+
+[node name="BannerLabel" type="Label" parent="HUD"]
+visible = false
+offset_left = 60.0
+offset_top = 144.0
+offset_right = 580.0
+offset_bottom = 216.0
+horizontal_alignment = 1
+vertical_alignment = 1
+text = "BONUS CLEAR!"
