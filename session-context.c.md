@@ -1,7 +1,7 @@
-# session-context.c.md — Bitácora de Sesión Autónoma (Reporte Matutino)
+# session-context.c.md — Bitácora de Sesión Autónoma
 
 ## Estado Actual
-- **Fase:** Fase 0 y Fase 1 jugable completadas y verificadas (Hitos 0 al 5 cerrados).
+- **Fase:** Fases 0, 1, 2 y 3 completadas e integradas (juego completo jugable con TitleScreen, 1P Classic, 2P Co-op, Bonus Stage cada 3 oleadas, Balloon Trip, peligros completos, persistencia local JSON, audio/VFX procedurales).
 - **Fecha:** 2026-12-17
 
 ## Entorno / Rutas Instaladas (Godot 4)
@@ -12,36 +12,34 @@
 - **Framework de Tests:** GUT `v9.6.1` en `res://addons/gut/`.
 
 ## Hitos Completados
-- [x] **Hito 0:** Instalación desatendida de Godot `4.8-stable` (win64 estándar, sin mono) fuera del repositorio y verificada con `--version`.
-- [x] **Hito 1:** Repositorio Git, remoto `origin` (`https://github.com/arferreiraf/juego.git`) y documentación base.
-- [x] **Hito 2:** Proyecto Godot 4 base (`project.godot`), `EventBus`, `GameManager` y harness de tests headless (GUT v9.6.1).
-- [x] **Hito 3:** Núcleo de física arcade (`FlightConfig`, `FlightMotor2D`), `ScreenWrap2D` y zonas de combate (`BalloonHurtbox`, `FeetHitbox`).
-- [x] **Hito 4:** Prototipo jugable Fase 1 (`Player`, `Enemy` FSM, `WaterZone` + Pez Gigante, `ClassicArena`, `HUD`, test de integración).
-- [x] **Hito 5:** Verificación final, sincronización GitHub y handoff matutino.
+- [x] **Fase 0 & Fase 1 (Hitos 0–5):** Toolchain Godot 4.8, `EventBus`, `GameManager`, física cinemática (`FlightConfig`, `FlightMotor2D`), `ScreenWrap2D`, zonas de combate (`BalloonHurtbox`, `FeetHitbox`), `Player`, `Enemy` FSM, `WaterZone`, `ClassicArena`, `HUD`.
+- [x] **Fase 2:** 6 niveles artesanales (`LevelCatalog`) con 4 atmósferas (`day`, `sunset`, `night`, `storm`), `FlipperBumper`, 3 tiers de enemigos (`enemy_tier1..3.tres`) con IA mejorada, visuales expresivos (`PlayerVisual`, `EnemyVisual`, `BalloonVisual2D`), `VFXManager` y `SFXSynthesizer` procedural.
+- [x] **Fase 3 (Integración Completa):**
+  - **Game Flow & 2P Co-op:** `SaveManager` (JSON local con récords por modo + `friendly_fire_pop`), `TitleScreen` (escena principal en `project.godot`), `PauseOverlay` (layer 20), `GameOverOverlay` (layer 21), soporte 2P simultáneo en `Player`/`PlayerVisual`/`GameManager`/`ClassicArena` con vidas independientes y toggle de Friendly Pop.
+  - **Peligros Completos:** `StormCloud` anti-stall en `ClassicArena`, `LightningSpark` rebotador (Layer 7) y `WaterZone` con Pez Gigante en FSM de 3 fases (`IDLE -> TELEGRAPH -> LUNGE`, burbujas y salpicaduras).
+  - **Modos Extra:** `BonusStage` cada 3 oleadas (4 tuberías, 20 globos, `+5000 PERFECT!`, 1P/2P) y `BalloonTrip` con `TripSpawner` justo (`>= 76 px` hueco libre), combos, burbujas slow-mo y overlays integrados.
+  - **Audio Fase 3:** 3 nuevos streams procedurales en `SFXSynthesizer` (`&"thunder"`, `&"fish_leap"`, `&"bonus_clear"`) conectados a las 4 nuevas señales de `EventBus` (`lightning_spark_spawned`, `fish_attack_started`, `bonus_stage_finished`, `game_over_triggered`).
 
-## Comando Listo para Jugar Mañana (PowerShell)
+## Comando Listo para Jugar (PowerShell)
 ```powershell
 & "C:\Users\ETCON-OPE\AppData\Local\Programs\Godot4\Godot_v4.8-stable_win64.exe" --path "C:\Users\ETCON-OPE\desktop\dev\juego"
 ```
 
-## Qué Afinar Primero en `src/resources/presets/player_flight.tres`
+## Controles Rápidos
+- **P1:** `Flechas` o `A`/`D` (mover), `Espacio`/`Z`/`W`/`Arriba` (aletear), Gamepad 0.
+- **P2:** `J`/`L` (mover), `I` o `/` (aletear), Gamepad 1.
+- **Pausa / Reinicio:** `Esc` (pausa) / `R` (reiniciar).
+
+## Qué Afinar en `src/resources/presets/player_flight.tres`
 1. `flap_impulse_two_balloons` (`-115.0`) y `gravity_two_balloons` (`180.0`): definen qué tan "flotante" vs "reactivo" se siente cada aleteo.
 2. `air_horizontal_drag` (`45.0`): controla cuánto derrapa el jugador en el aire al soltar la dirección.
-3. `body_bounce_restitution` (`0.85`): regula qué tan elástico y travieso es el rebote cuerpo a cuerpo contra enemigos.
+3. `body_bounce_restitution` (`0.85`): regula qué tan elástico es el rebote cuerpo a cuerpo contra enemigos y compañeros.
 
-## Resultados de Tests Headless
-- **Comando:**
+## Resultados de Tests Headless (Fase 3 Integrada)
+- **Comandos verificados:**
   ```powershell
+  & "C:\Users\ETCON-OPE\AppData\Local\Programs\Godot4\Godot_v4.8-stable_win64_console.exe" --headless --path . --import
+  & "C:\Users\ETCON-OPE\AppData\Local\Programs\Godot4\Godot_v4.8-stable_win64_console.exe" --headless --path . --quit
   & "C:\Users\ETCON-OPE\AppData\Local\Programs\Godot4\Godot_v4.8-stable_win64_console.exe" --headless --path . -s res://addons/gut/gut_cmdln.gd -gdir=res://tests -ginclude_subdirs -gexit
   ```
-- **Resultado:** **13/13 tests PASS (65 asserts)** across 5 test scripts (`test_smoke`, `test_flight_motor`, `test_screen_wrap`, `test_combat_zones`, `test_classic_arena`).
-
-## Estado de Push a GitHub
-- Remoto `origin`: `https://github.com/arferreiraf/juego.git` (rama `main`).
-- Todos los commits de Hitos 1–4 fueron pusheados exitosamente; Hito 5 se pushea al cerrar esta bitácora.
-
-## Backlog Priorizado Fase 2 (Listo para `/swarm`)
-1. **`@juice`:** Audio procedural/retro (`AudioStreamGenerator` o SFX sintéticos para aleteo, pop de globo, rebote, splash), partículas de confeti/burbujas al reventar globos y screen-shake sutil en `ClassicArena`.
-2. **`@hazards`:** Nubes con rayos y chispas eléctricas rebotadoras (Layer 7), animaciones mejoradas del Pez Gigante con splash y burbujas ascendentes desde el agua.
-3. **`@balloon-trip`:** Modo *Balloon Trip* con scroll horizontal continuo, generador procedural de chispas/obstáculos y tabla de récords local.
-4. **`@coop`:** Modo 2 jugadores simultáneos en `ClassicArena` usando `p2_left` / `p2_right` / `p2_flap` ya configurados en `project.godot`, con respawn compartido/independiente y rebote amistoso P1-P2.
+- **Resultado:** **60/60 tests PASS (1392 asserts)** across **13 test scripts**, 0 errores, 0 warnings (`IMPORT_EXIT=0`, `QUIT_EXIT=0`, `GUT_EXIT=0`).
