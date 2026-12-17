@@ -1,0 +1,59 @@
+[gd_scene load_steps=11 format=3]
+
+[ext_resource type="Script" path="res://src/entities/enemy/enemy.gd" id="1"]
+[ext_resource type="Resource" path="res://src/resources/presets/enemy_tier1.tres" id="2"]
+[ext_resource type="Script" path="res://src/components/flight_motor_2d.gd" id="3"]
+[ext_resource type="Script" path="res://src/components/screen_wrap_2d.gd" id="4"]
+[ext_resource type="Script" path="res://src/entities/enemy/enemy_visual.gd" id="5"]
+[ext_resource type="Script" path="res://src/components/balloon_hurtbox.gd" id="6"]
+[ext_resource type="Script" path="res://src/components/feet_hitbox.gd" id="7"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_body"]
+size = Vector2(12, 16)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_hurt"]
+size = Vector2(16, 14)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_feet"]
+size = Vector2(12, 6)
+
+[node name="Enemy" type="CharacterBody2D"]
+collision_layer = 16
+collision_mask = 19
+script = ExtResource("1")
+flight_config = ExtResource("2")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("RectangleShape2D_body")
+
+[node name="FlightMotor2D" type="Node" parent="."]
+script = ExtResource("3")
+
+[node name="ScreenWrap2D" type="Node" parent="."]
+script = ExtResource("4")
+
+[node name="Visual" type="Node2D" parent="."]
+script = ExtResource("5")
+
+[node name="MirrorVisual" type="Node2D" parent="."]
+visible = false
+script = ExtResource("5")
+
+[node name="BalloonHurtbox" type="Area2D" parent="."]
+position = Vector2(0, -17)
+collision_layer = 32
+collision_mask = 0
+script = ExtResource("6")
+max_balloons = 1
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="BalloonHurtbox"]
+shape = SubResource("RectangleShape2D_hurt")
+
+[node name="FeetHitbox" type="Area2D" parent="."]
+position = Vector2(0, 9)
+collision_layer = 0
+collision_mask = 4
+script = ExtResource("7")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="FeetHitbox"]
+shape = SubResource("RectangleShape2D_feet")

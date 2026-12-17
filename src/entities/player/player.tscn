@@ -1,0 +1,58 @@
+[gd_scene load_steps=11 format=3]
+
+[ext_resource type="Script" path="res://src/entities/player/player.gd" id="1"]
+[ext_resource type="Resource" path="res://src/resources/presets/player_flight.tres" id="2"]
+[ext_resource type="Script" path="res://src/components/flight_motor_2d.gd" id="3"]
+[ext_resource type="Script" path="res://src/components/screen_wrap_2d.gd" id="4"]
+[ext_resource type="Script" path="res://src/entities/player/player_visual.gd" id="5"]
+[ext_resource type="Script" path="res://src/components/balloon_hurtbox.gd" id="6"]
+[ext_resource type="Script" path="res://src/components/feet_hitbox.gd" id="7"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_body"]
+size = Vector2(12, 18)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_hurt"]
+size = Vector2(18, 13)
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_feet"]
+size = Vector2(14, 6)
+
+[node name="Player" type="CharacterBody2D"]
+collision_layer = 2
+collision_mask = 19
+script = ExtResource("1")
+flight_config = ExtResource("2")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("RectangleShape2D_body")
+
+[node name="FlightMotor2D" type="Node" parent="."]
+script = ExtResource("3")
+
+[node name="ScreenWrap2D" type="Node" parent="."]
+script = ExtResource("4")
+
+[node name="Visual" type="Node2D" parent="."]
+script = ExtResource("5")
+
+[node name="MirrorVisual" type="Node2D" parent="."]
+visible = false
+script = ExtResource("5")
+
+[node name="BalloonHurtbox" type="Area2D" parent="."]
+position = Vector2(0, -18)
+collision_layer = 4
+collision_mask = 0
+script = ExtResource("6")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="BalloonHurtbox"]
+shape = SubResource("RectangleShape2D_hurt")
+
+[node name="FeetHitbox" type="Area2D" parent="."]
+position = Vector2(0, 10)
+collision_layer = 8
+collision_mask = 32
+script = ExtResource("7")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="FeetHitbox"]
+shape = SubResource("RectangleShape2D_feet")

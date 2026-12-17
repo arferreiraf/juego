@@ -1,7 +1,7 @@
 # session-context.c.md — Bitácora de Sesión Autónoma
 
 ## Estado Actual
-- **Fase:** Hito 3 completado. Iniciando Hito 4 (Prototipo Jugable Fase 1).
+- **Fase:** Hito 4 completado. Iniciando Hito 5 (Verificación Final, Sincronización GitHub y Handoff Matutino).
 - **Fecha:** 2026-12-17
 
 ## Entorno / Rutas Instaladas (Godot 4)
@@ -16,20 +16,19 @@
 - [x] **Hito 1:** Repositorio Git, remoto `origin` (`https://github.com/arferreiraf/juego.git`) y documentación base.
 - [x] **Hito 2:** Proyecto Godot 4 base (`project.godot`), `EventBus`, `GameManager` y harness de tests headless (GUT v9.6.1).
 - [x] **Hito 3:** Núcleo de física arcade (`FlightConfig`, `FlightMotor2D`), `ScreenWrap2D` y zonas de combate (`BalloonHurtbox`, `FeetHitbox`).
-- [ ] **Hito 4:** Prototipo jugable Fase 1 (Jugador, Enemigo FSM, Agua/Pez, Arena Clásica, HUD).
+- [x] **Hito 4:** Prototipo jugable Fase 1 (`Player`, `Enemy` FSM, `WaterZone` + Pez Gigante, `ClassicArena`, `HUD`, test de integración).
 - [ ] **Hito 5:** Verificación final, sincronización GitHub y handoff matutino.
 
 ## Decisiones de Diseño / Defaults Tomados
-- Se instaló Godot `4.8-stable` estándar desde GitHub Releases en `$env:LOCALAPPDATA\Programs\Godot4`.
-- Se configuró `git config user.name` (`arferreiraf`) y `user.email` (`arferreiraf@users.noreply.github.com`) localmente en el repositorio.
-- GUT `v9.6.1` funcionó nativamente en Godot `4.8.0` headless sin necesidad de Plan B.
-- `FlightConfig` incluye los 19 parámetros calibrados de `<initial_flight_calibration>` más `terminal_fall_no_balloons` y los parámetros de `INFLATE`/`PARACHUTE`/`LANDED`/IA en `.tres`.
+- Visuales 100% procedurales con `_draw()` (cielo estrellado, plataformas con pasto, jugador aviador con 2 globos y squash & stretch, enemigo con globo/paracaídas, agua animada con pez gigante).
+- `Player` spawnea con 2.0s de invulnerabilidad parpadeante para evitar muertes instantáneas al reaparecer.
+- `Enemy` otorga `500` puntos al derrotarse en `INFLATE`/`LANDED` y `750` puntos al patearlo en `PARACHUTE`.
 
 ## Estado de Push a GitHub
-- Hitos 1 y 2 pusheados exitosamente a `origin/main`.
+- Hitos 1, 2 y 3 pusheados exitosamente a `origin/main`.
 
 ## Resultados de Tests
-- Hito 3 Suite (`tests/unit/`): **12/12 passed (53 asserts)** en `0.408s` (`test_smoke`, `test_flight_motor`, `test_screen_wrap`, `test_combat_zones`).
+- Suite completa (`tests/unit/` + `tests/integration/`): **13/13 passed (65 asserts)** en `2.143s`.
 
 ## Próximos Pasos Exactos
-1. Construir `Player`, `Enemy` (FSM), `WaterZone`, `ClassicArena`, `HUD` y tests de integración (Hito 4).
+1. Ejecutar verificación final limpia y cerrar Hito 5.
