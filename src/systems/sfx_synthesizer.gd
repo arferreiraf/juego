@@ -14,6 +14,9 @@ const SOUND_INFLATE: StringName = &"inflate"
 const SOUND_SPLASH: StringName = &"splash"
 const SOUND_WAVE_CLEAR: StringName = &"wave_clear"
 const SOUND_DEFEAT: StringName = &"defeat"
+const SOUND_THUNDER: StringName = &"thunder"
+const SOUND_FISH_LEAP: StringName = &"fish_leap"
+const SOUND_BONUS_CLEAR: StringName = &"bonus_clear"
 
 var _streams: Dictionary = {}
 var _players: Array[AudioStreamPlayer] = []
@@ -51,6 +54,9 @@ func get_available_sound_names() -> Array[StringName]:
 		SOUND_SPLASH,
 		SOUND_WAVE_CLEAR,
 		SOUND_DEFEAT,
+		SOUND_THUNDER,
+		SOUND_FISH_LEAP,
+		SOUND_BONUS_CLEAR,
 	]
 
 
@@ -116,6 +122,12 @@ func _get_volume_db(sound_name: StringName) -> float:
 			return -4.5
 		SOUND_DEFEAT:
 			return -4.5
+		SOUND_THUNDER:
+			return -4.0
+		SOUND_FISH_LEAP:
+			return -4.5
+		SOUND_BONUS_CLEAR:
+			return -4.0
 		_:
 			return -6.0
 
@@ -139,6 +151,12 @@ func _connect_event_bus() -> void:
 		EventBus.player_died.connect(_on_player_died)
 	if not EventBus.game_over.is_connected(_on_game_over):
 		EventBus.game_over.connect(_on_game_over)
+	if EventBus.has_signal("lightning_spark_spawned") and not EventBus.is_connected("lightning_spark_spawned", _on_lightning_spark_spawned):
+		EventBus.connect("lightning_spark_spawned", _on_lightning_spark_spawned)
+	if EventBus.has_signal("fish_attack_started") and not EventBus.is_connected("fish_attack_started", _on_fish_attack_started):
+		EventBus.connect("fish_attack_started", _on_fish_attack_started)
+	if EventBus.has_signal("bonus_stage_finished") and not EventBus.is_connected("bonus_stage_finished", _on_bonus_stage_finished):
+		EventBus.connect("bonus_stage_finished", _on_bonus_stage_finished)
 	_signals_connected = true
 
 
@@ -162,6 +180,12 @@ func _disconnect_event_bus() -> void:
 		EventBus.player_died.disconnect(_on_player_died)
 	if EventBus.game_over.is_connected(_on_game_over):
 		EventBus.game_over.disconnect(_on_game_over)
+	if EventBus.has_signal("lightning_spark_spawned") and EventBus.is_connected("lightning_spark_spawned", _on_lightning_spark_spawned):
+		EventBus.disconnect("lightning_spark_spawned", _on_lightning_spark_spawned)
+	if EventBus.has_signal("fish_attack_started") and EventBus.is_connected("fish_attack_started", _on_fish_attack_started):
+		EventBus.disconnect("fish_attack_started", _on_fish_attack_started)
+	if EventBus.has_signal("bonus_stage_finished") and EventBus.is_connected("bonus_stage_finished", _on_bonus_stage_finished):
+		EventBus.disconnect("bonus_stage_finished", _on_bonus_stage_finished)
 	_signals_connected = false
 
 
@@ -199,6 +223,18 @@ func _on_game_over(_final_score: int) -> void:
 	play_sfx(SOUND_DEFEAT)
 
 
+func _on_lightning_spark_spawned(_spark: Node, _world_position: Vector2) -> void:
+	play_sfx(SOUND_THUNDER)
+
+
+func _on_fish_attack_started(_target: Node, _world_position: Vector2) -> void:
+	play_sfx(SOUND_FISH_LEAP)
+
+
+func _on_bonus_stage_finished(_bonus_score: int, _perfect: bool) -> void:
+	play_sfx(SOUND_BONUS_CLEAR)
+
+
 func _ensure_streams_built() -> void:
 	if _streams_built:
 		return
@@ -209,6 +245,9 @@ func _ensure_streams_built() -> void:
 	_streams[SOUND_SPLASH] = _synth_splash()
 	_streams[SOUND_WAVE_CLEAR] = _synth_wave_clear()
 	_streams[SOUND_DEFEAT] = _synth_defeat()
+	_streams[SOUND_THUNDER] = _synth_thunder()
+	_streams[SOUND_FISH_LEAP] = _synth_fish_leap()
+	_streams[SOUND_BONUS_CLEAR] = _synth_bonus_clear()
 	_streams_built = true
 
 
@@ -406,4 +445,91 @@ func _synth_defeat() -> AudioStreamWAV:
 		var attack: float = minf(1.0, t * 24.0)
 		var tail: float = 1.0 if t < 0.75 else (1.0 - (t - 0.75) / 0.25)
 		samples[i] = wave * attack * tail * 0.76
+	return _build_wav(samples)
+
+
+func _synth_thunder() -> AudioStreamWAV:
+	# Crackling electric spark zap + low thunder rumble (~240ms)
+	var duration: float = 0.240
+	var count: int = int(roundf(duration * float(MIX_RATE)))
+	var samples: PackedFloat32Array = PackedFloat32Array()
+	samples.resize(count)
+
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 707
+	var zap_phase: float = 0.0
+	var rumble_lp: float = 0.0
+
+	for i: int in range(count):
+		var t: float = float(i) / float(count)
+		var zap_freq: float = lerpf(1450.0, 210.0, pow(t, 0.55)) + sin(t * TAU * 18.0) * 120.0
+		zap_phase += TAU * maxf(80.0, zap_freq) / float(MIX_RATE)
+		var zap: float = _square_wave(zap_phase, 0.25) * exp(-t * 9.5) * 0.55
+		var raw_noise: float = rng.randf_range(-1.0, 1.0)
+		var crackle: float = raw_noise * (1.0 if (i % 19 < 4) else 0.25) * exp(-t * 6.5) * 0.50
+		rumble_lp = lerpf(rumble_lp, raw_noise, 0.06)
+		var rumble: float = rumble_lp * pow(1.0 - t, 1.1) * 0.85
+		var attack: float = minf(1.0, t * 40.0)
+		samples[i] = (zap + crackle + rumble) * attack * 0.88
+	return _build_wav(samples)
+
+
+func _synth_fish_leap() -> AudioStreamWAV:
+	# Dramatic low-to-high water lunge whoosh + apex chomp snap (~280ms)
+	var duration: float = 0.280
+	var count: int = int(roundf(duration * float(MIX_RATE)))
+	var samples: PackedFloat32Array = PackedFloat32Array()
+	samples.resize(count)
+
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 808
+	var sweep_phase: float = 0.0
+	var water_lp: float = 0.0
+
+	for i: int in range(count):
+		var t: float = float(i) / float(count)
+		var freq: float = lerpf(115.0, 560.0, pow(t, 0.85))
+		sweep_phase += TAU * freq / float(MIX_RATE)
+		var whoosh_tone: float = _triangle_wave(sweep_phase) * 0.45 + sin(sweep_phase * 0.5) * 0.25
+		var cutoff: float = lerpf(0.14, 0.62, sin(t * PI))
+		water_lp = lerpf(water_lp, rng.randf_range(-1.0, 1.0), cutoff)
+		var chomp: float = 0.0
+		if t >= 0.55 and t <= 0.72:
+			var ct: float = (t - 0.55) / 0.17
+			chomp = (sin(ct * TAU * 7.0) * 0.5 + rng.randf_range(-0.6, 0.6)) * exp(-ct * 7.5)
+		var env: float = sin(t * PI) * 0.92 + 0.08 * (1.0 - t)
+		samples[i] = ((whoosh_tone + water_lp * 0.55) * env + chomp * 0.75) * 0.82
+	return _build_wav(samples)
+
+
+func _synth_bonus_clear() -> AudioStreamWAV:
+	# Sparkling upbeat 6-note celebration jingle (~520ms): C5->E5->G5->B5->C6->E6
+	var duration: float = 0.520
+	var count: int = int(roundf(duration * float(MIX_RATE)))
+	var samples: PackedFloat32Array = PackedFloat32Array()
+	samples.resize(count)
+
+	var notes: Array[float] = [523.25, 659.25, 783.99, 987.77, 1046.50, 1318.51]
+	var boundaries: Array[float] = [0.0, 0.070, 0.140, 0.210, 0.280, 0.365, 0.520]
+	var phase: float = 0.0
+	var shimmer_phase: float = 0.0
+
+	for i: int in range(count):
+		var sec: float = float(i) / float(MIX_RATE)
+		var note_idx: int = 5
+		for n: int in range(6):
+			if sec < boundaries[n + 1]:
+				note_idx = n
+				break
+		var note_start: float = boundaries[note_idx]
+		var note_len: float = boundaries[note_idx + 1] - note_start
+		var local_t: float = clampf((sec - note_start) / maxf(0.001, note_len), 0.0, 1.0)
+		var freq: float = notes[note_idx]
+		phase += TAU * freq / float(MIX_RATE)
+		shimmer_phase += TAU * (freq * 1.5) / float(MIX_RATE)
+
+		var wave: float = _square_wave(phase, 0.25) * 0.38 + _triangle_wave(phase) * 0.34 + sin(shimmer_phase) * 0.20
+		var attack: float = minf(1.0, local_t * 22.0)
+		var release: float = pow(1.0 - local_t, 0.65 if note_idx == 5 else 1.25)
+		samples[i] = wave * attack * release * 0.74
 	return _build_wav(samples)

@@ -2,18 +2,27 @@ class_name ClassicArena
 extends Node2D
 
 ## Multi-level Classic Arena with procedural atmospheres, dynamic platforms/flippers,
-## enemy tier escalation, and optional VFX/SFX system hooks.
+## enemy tier escalation, 1P/2P co-op, StormCloud hazards, Bonus Stage transitions,
+## pause/game-over overlays, and optional VFX/SFX system hooks.
 
 const PLAYER_SCENE: PackedScene = preload("res://src/entities/player/player.tscn")
 const ENEMY_SCENE: PackedScene = preload("res://src/entities/enemy/enemy.tscn")
+const STORM_CLOUD_SCENE: PackedScene = preload("res://src/entities/hazards/storm_cloud.tscn")
+const BONUS_STAGE_SCENE: PackedScene = preload("res://src/modes/bonus_stage/bonus_stage.tscn")
+const PAUSE_OVERLAY_SCENE: PackedScene = preload("res://src/ui/pause_overlay.tscn")
+const GAME_OVER_OVERLAY_SCENE: PackedScene = preload("res://src/ui/game_over_overlay.tscn")
+
+const TITLE_SCREEN_SCENE: String = "res://src/ui/title_screen.tscn"
+const VFX_MANAGER_PATH: String = "res://src/systems/vfx_manager.gd"
+const SFX_SYNTH_PATH: String = "res://src/systems/sfx_synthesizer.gd"
 
 const VIEWPORT_WIDTH: float = 640.0
 const VIEWPORT_HEIGHT: float = 360.0
 const WATER_SURFACE_Y: float = 336.0
 const DEFAULT_PLAYER_SPAWN: Vector2 = Vector2(72.0, 294.0)
 
-const VFX_MANAGER_PATH: String = "res://src/systems/vfx_manager.gd"
-const SFX_SYNTH_PATH: String = "res://src/systems/sfx_synthesizer.gd"
+@export var storm_cloud_delay_sec: float = 25.0
+@export var bonus_stage_entry_delay_sec: float = 1.2
 
 var _stars: Array[Dictionary] = []
 var _clouds: Array[Dictionary] = []
@@ -22,12 +31,24 @@ var _lightning_alpha: float = 0.0
 var _lightning_cooldown: float = 3.5
 
 var _player: Player = null
+var _players: Array[Player] = []
 var _current_wave: int = 1
 var _current_level: LevelDefinition = null
 var _wave_pending: bool = false
 var _wave_token: int = 0
 var _dynamic_platforms: Array[StaticBody2D] = []
 var _active_flippers: Array[FlipperBumper] = []
+
+var _storm_cloud: StormCloud = null
+var _storm_elapsed: float = 0.0
+var _storm_spawned_for_wave: bool = false
+
+var _bonus_stage: BonusStage = null
+var _in_bonus_stage: bool = false
+var _pending_wave_after_bonus: int = 1
+
+var _pause_overlay: PauseOverlay = null
+var _game_over_overlay: GameOverOverlay = null
 
 @onready var _platforms_root: Node2D = $Platforms as Node2D
 @onready var _flippers_root: Node2D = $Flippers as Node2D
@@ -37,11 +58,17 @@ var _active_flippers: Array[FlipperBumper] = []
 
 
 func _ready() -> void:
+	# Ensure standalone classic_arena.tscn boot runs cleanly in 1P if mode was left on BALLOON_TRIP
+	if GameManager.current_mode == GameManager.GameMode.BALLOON_TRIP:
+		GameManager.configure_mode(&"classic_1p", GameManager.friendly_fire_pop)
+
 	_generate_atmosphere_props()
 	_attach_optional_systems()
+	_attach_overlays()
 	EventBus.player_died.connect(_on_player_died)
 	EventBus.wave_cleared.connect(_on_wave_cleared)
 	EventBus.enemy_defeated.connect(_on_enemy_defeated)
+	EventBus.game_over.connect(_on_game_over)
 	start_new_game()
 
 
@@ -52,6 +79,15 @@ func _exit_tree() -> void:
 		EventBus.wave_cleared.disconnect(_on_wave_cleared)
 	if EventBus.enemy_defeated.is_connected(_on_enemy_defeated):
 		EventBus.enemy_defeated.disconnect(_on_enemy_defeated)
+	if EventBus.game_over.is_connected(_on_game_over):
+		EventBus.game_over.disconnect(_on_game_over)
+	_restore_runtime_state()
+
+
+func _restore_runtime_state() -> void:
+	Engine.time_scale = 1.0
+	if is_inside_tree() and get_tree() != null:
+		get_tree().paused = false
 
 
 func _attach_optional_systems() -> void:
@@ -74,12 +110,28 @@ func _attach_optional_systems() -> void:
 				add_child(sfx_node)
 
 
+func _attach_overlays() -> void:
+	_pause_overlay = PAUSE_OVERLAY_SCENE.instantiate() as PauseOverlay
+	if _pause_overlay != null:
+		_pause_overlay.name = "PauseOverlay"
+		add_child(_pause_overlay)
+		_pause_overlay.restart_requested.connect(start_new_game)
+		_pause_overlay.title_requested.connect(_go_to_title)
+
+	_game_over_overlay = GAME_OVER_OVERLAY_SCENE.instantiate() as GameOverOverlay
+	if _game_over_overlay != null:
+		_game_over_overlay.name = "GameOverOverlay"
+		add_child(_game_over_overlay)
+		_game_over_overlay.play_again_requested.connect(start_new_game)
+		_game_over_overlay.title_requested.connect(_go_to_title)
+
+
 func _generate_atmosphere_props() -> void:
 	_stars.clear()
 	_clouds.clear()
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = 1984
-	for i: int in range(54):
+	for _i: int in range(54):
 		_stars.append({
 			"pos": Vector2(rng.randf_range(8.0, VIEWPORT_WIDTH - 8.0), rng.randf_range(16.0, 270.0)),
 			"phase": rng.randf_range(0.0, TAU),
@@ -87,7 +139,7 @@ func _generate_atmosphere_props() -> void:
 			"size": 2.0 if rng.randf() > 0.35 else 1.5,
 		})
 
-	for j: int in range(7):
+	for _j: int in range(7):
 		_clouds.append({
 			"x": rng.randf_range(0.0, VIEWPORT_WIDTH),
 			"y": rng.randf_range(38.0, 178.0),
@@ -98,6 +150,9 @@ func _generate_atmosphere_props() -> void:
 
 
 func _process(delta: float) -> void:
+	if _in_bonus_stage:
+		return
+
 	_anim_time += delta
 
 	for cloud: Dictionary in _clouds:
@@ -117,10 +172,26 @@ func _process(delta: float) -> void:
 	else:
 		_lightning_alpha = 0.0
 
+	if not GameManager.is_game_over and not _wave_pending and not _storm_spawned_for_wave and storm_cloud_delay_sec > 0.0:
+		_storm_elapsed += delta
+		if _storm_elapsed >= storm_cloud_delay_sec:
+			spawn_storm_cloud_now()
+
 	queue_redraw()
 
 
 func start_new_game() -> void:
+	_restore_runtime_state()
+	_cleanup_bonus_stage()
+	_clear_storm_hazards()
+
+	if _pause_overlay != null:
+		_pause_overlay.allow_input_toggle = true
+		if _pause_overlay.is_paused():
+			_pause_overlay.close_pause()
+	if _game_over_overlay != null:
+		_game_over_overlay.hide_overlay()
+
 	_wave_pending = false
 	_wave_token += 1
 	_clear_entities()
@@ -128,7 +199,7 @@ func start_new_game() -> void:
 	_current_level = LevelCatalog.get_level_for_wave(1)
 	_hud.set_level_name(_current_level.level_name)
 	_hud.refresh_from_manager()
-	_spawn_player(_current_level.player_spawn)
+	_spawn_players()
 	_spawn_wave(1)
 
 
@@ -138,12 +209,54 @@ func load_wave_for_test(wave_num: int) -> void:
 	_spawn_wave(wave_num)
 
 
+func spawn_storm_cloud_now() -> StormCloud:
+	if is_instance_valid(_storm_cloud):
+		return _storm_cloud
+	var cloud: StormCloud = STORM_CLOUD_SCENE.instantiate() as StormCloud
+	if cloud == null:
+		return null
+	cloud.name = "StormCloud"
+	cloud.position = Vector2(VIEWPORT_WIDTH * 0.5, 62.0)
+	cloud.spark_container = _entities_root
+	add_child(cloud)
+	_storm_cloud = cloud
+	_storm_spawned_for_wave = true
+	return cloud
+
+
+func trigger_bonus_stage_for_test(next_wave: int) -> BonusStage:
+	_wave_pending = true
+	_wave_token += 1
+	return _enter_bonus_stage(next_wave)
+
+
+func _clear_storm_hazards() -> void:
+	if is_instance_valid(_storm_cloud):
+		if _storm_cloud.get_parent() != null:
+			_storm_cloud.get_parent().remove_child(_storm_cloud)
+		_storm_cloud.queue_free()
+	_storm_cloud = null
+	_storm_elapsed = 0.0
+	_storm_spawned_for_wave = false
+
+	var containers: Array[Node] = [self, _entities_root]
+	for container: Node in containers:
+		if container == null:
+			continue
+		var children: Array[Node] = container.get_children()
+		for child: Node in children:
+			if child is LightningSpark:
+				container.remove_child(child)
+				child.queue_free()
+
+
 func _clear_entities() -> void:
 	var children: Array[Node] = _entities_root.get_children()
 	for child: Node in children:
 		_entities_root.remove_child(child)
 		child.queue_free()
 	_player = null
+	_players.clear()
 
 
 func _clear_enemies() -> void:
@@ -154,11 +267,30 @@ func _clear_enemies() -> void:
 			child.queue_free()
 
 
-func _spawn_player(spawn_pos: Vector2) -> void:
-	_player = PLAYER_SCENE.instantiate() as Player
-	_player.add_to_group("players")
-	_entities_root.add_child(_player)
-	_player.reset_for_spawn(spawn_pos, true)
+func _get_player_spawn_position(player_id: int) -> Vector2:
+	var base_spawn: Vector2 = _current_level.player_spawn if _current_level != null else DEFAULT_PLAYER_SPAWN
+	if player_id == 2:
+		return Vector2(VIEWPORT_WIDTH - base_spawn.x, base_spawn.y)
+	return base_spawn
+
+
+func _spawn_players() -> void:
+	_players.clear()
+	_player = _spawn_single_player(1, _get_player_spawn_position(1))
+	if GameManager.is_two_player_mode():
+		_spawn_single_player(2, _get_player_spawn_position(2))
+
+
+func _spawn_single_player(p_id: int, spawn_pos: Vector2) -> Player:
+	var p: Player = PLAYER_SCENE.instantiate() as Player
+	p.name = "Player%d" % p_id
+	p.player_id = p_id
+	p.friendly_fire_pop = GameManager.friendly_fire_pop
+	p.add_to_group("players")
+	_entities_root.add_child(p)
+	p.reset_for_spawn(spawn_pos, true)
+	_players.append(p)
+	return p
 
 
 func _rebuild_level_geometry(level: LevelDefinition) -> void:
@@ -213,11 +345,20 @@ func _spawn_wave(wave_num: int) -> void:
 	_current_wave = maxi(1, wave_num)
 	_current_level = LevelCatalog.get_level_for_wave(_current_wave)
 
+	_clear_storm_hazards()
 	_clear_enemies()
 	_rebuild_level_geometry(_current_level)
 
-	if is_instance_valid(_player) and not _player.is_dead:
-		_player.reset_for_spawn(_current_level.player_spawn, true)
+	for p: Player in _players:
+		if not is_instance_valid(p):
+			continue
+		var player_has_lives: bool = true
+		if GameManager.is_two_player_mode():
+			player_has_lives = (GameManager.lives_p2 > 0) if p.player_id == 2 else (GameManager.lives_p1 > 0)
+		else:
+			player_has_lives = GameManager.lives > 0
+		if not p.is_dead or player_has_lives:
+			p.reset_for_spawn(_get_player_spawn_position(p.player_id), true)
 
 	var spawns: Array[Vector2] = LevelCatalog.get_wave_enemy_spawns(_current_wave)
 	var tiers: Array[int] = LevelCatalog.get_wave_enemy_tiers(_current_wave)
@@ -239,32 +380,138 @@ func _spawn_wave(wave_num: int) -> void:
 		_entities_root.add_child(enemy)
 
 
+func _enter_bonus_stage(next_wave: int) -> BonusStage:
+	_restore_runtime_state()
+	_cleanup_bonus_stage()
+	_clear_storm_hazards()
+	_clear_enemies()
+
+	_in_bonus_stage = true
+	_pending_wave_after_bonus = maxi(1, next_wave)
+	_set_arena_gameplay_active(false)
+
+	var stage: BonusStage = BONUS_STAGE_SCENE.instantiate() as BonusStage
+	stage.name = "BonusStage"
+	stage.setup_mode(GameManager.is_two_player_mode())
+	stage.bonus_stage_finished.connect(_on_bonus_stage_finished)
+	add_child(stage)
+	_bonus_stage = stage
+	queue_redraw()
+	return stage
+
+
+func _on_bonus_stage_finished(bonus_score: int, _perfect: bool) -> void:
+	if not _in_bonus_stage:
+		return
+	_restore_runtime_state()
+	if bonus_score > 0:
+		GameManager.add_score(bonus_score)
+	var next_wave: int = _pending_wave_after_bonus
+	_cleanup_bonus_stage()
+	if is_inside_tree() and not GameManager.is_game_over:
+		_spawn_wave(next_wave)
+
+
+func _cleanup_bonus_stage() -> void:
+	if is_instance_valid(_bonus_stage):
+		if _bonus_stage.bonus_stage_finished.is_connected(_on_bonus_stage_finished):
+			_bonus_stage.bonus_stage_finished.disconnect(_on_bonus_stage_finished)
+		if _bonus_stage.get_parent() != null:
+			_bonus_stage.get_parent().remove_child(_bonus_stage)
+		_bonus_stage.queue_free()
+	_bonus_stage = null
+	_in_bonus_stage = false
+	_set_arena_gameplay_active(true)
+
+
+func _set_arena_gameplay_active(active: bool) -> void:
+	var mode: Node.ProcessMode = Node.PROCESS_MODE_INHERIT if active else Node.PROCESS_MODE_DISABLED
+	if _platforms_root != null:
+		_platforms_root.visible = active
+		_platforms_root.process_mode = mode
+	if _flippers_root != null:
+		_flippers_root.visible = active
+		_flippers_root.process_mode = mode
+	if _water_zone != null:
+		_water_zone.visible = active
+		_water_zone.process_mode = mode
+	if _entities_root != null:
+		_entities_root.visible = active
+		_entities_root.process_mode = mode
+	if _hud != null:
+		_hud.visible = active
+
+
+func _go_to_title() -> void:
+	_restore_runtime_state()
+	_cleanup_bonus_stage()
+	if is_inside_tree() and get_tree() != null and ResourceLoader.exists(TITLE_SCREEN_SCENE):
+		get_tree().change_scene_to_file(TITLE_SCREEN_SCENE)
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("restart_game"):
 		start_new_game()
 
 
-func _on_player_died(_player_node: Node, _cause: String) -> void:
-	if GameManager.consume_player_life():
-		var token_snapshot: int = _wave_token
-		var t: SceneTreeTimer = get_tree().create_timer(1.0)
-		t.timeout.connect(func() -> void:
-			if is_instance_valid(_player) and token_snapshot == _wave_token and not GameManager.is_game_over:
-				var spawn_pos: Vector2 = _current_level.player_spawn if _current_level != null else DEFAULT_PLAYER_SPAWN
-				_player.reset_for_spawn(spawn_pos, true)
-		)
+func _on_player_died(player_node: Node, _cause: String) -> void:
+	if _in_bonus_stage:
+		return
+
+	var dying_player: Player = player_node as Player
+	if dying_player != null:
+		if GameManager.consume_life_for_player(dying_player.player_id):
+			var token_snapshot: int = _wave_token
+			var respawn_id: int = dying_player.player_id
+			var t: SceneTreeTimer = get_tree().create_timer(1.0)
+			t.timeout.connect(func() -> void:
+				if is_instance_valid(dying_player) and token_snapshot == _wave_token and not GameManager.is_game_over and not _in_bonus_stage:
+					dying_player.reset_for_spawn(_get_player_spawn_position(respawn_id), true)
+			)
+	else:
+		if GameManager.consume_player_life():
+			var token_snapshot: int = _wave_token
+			var t: SceneTreeTimer = get_tree().create_timer(1.0)
+			t.timeout.connect(func() -> void:
+				if is_instance_valid(_player) and token_snapshot == _wave_token and not GameManager.is_game_over and not _in_bonus_stage:
+					_player.reset_for_spawn(_get_player_spawn_position(1), true)
+			)
 
 
 func _on_wave_cleared(wave_number: int) -> void:
-	if _wave_pending or GameManager.is_game_over:
+	if _wave_pending or GameManager.is_game_over or _in_bonus_stage:
 		return
 	_wave_pending = true
 	var token_snapshot: int = _wave_token
-	var t: SceneTreeTimer = get_tree().create_timer(1.6)
-	t.timeout.connect(func() -> void:
-		if is_inside_tree() and token_snapshot == _wave_token and not GameManager.is_game_over:
-			_spawn_wave(wave_number + 1)
-	)
+	if GameManager.should_trigger_bonus_stage(wave_number):
+		_hud.show_banner("WAVE %d CLEAR! BONUS STAGE!" % wave_number, bonus_stage_entry_delay_sec)
+		var bt: SceneTreeTimer = get_tree().create_timer(bonus_stage_entry_delay_sec)
+		bt.timeout.connect(func() -> void:
+			if is_inside_tree() and token_snapshot == _wave_token and not GameManager.is_game_over:
+				_enter_bonus_stage(wave_number + 1)
+		)
+	else:
+		var t: SceneTreeTimer = get_tree().create_timer(1.6)
+		t.timeout.connect(func() -> void:
+			if is_inside_tree() and token_snapshot == _wave_token and not GameManager.is_game_over:
+				_spawn_wave(wave_number + 1)
+		)
+
+
+func _on_game_over(final_score: int) -> void:
+	_clear_storm_hazards()
+	_restore_runtime_state()
+	if _pause_overlay != null:
+		_pause_overlay.allow_input_toggle = false
+		if _pause_overlay.is_paused():
+			_pause_overlay.close_pause()
+	var score_result: Dictionary = GameManager.submit_high_score("", final_score)
+	if _game_over_overlay != null:
+		_game_over_overlay.show_game_over(
+			final_score,
+			int(score_result.get("high_score", final_score)),
+			bool(score_result.get("is_new_high", false))
+		)
 
 
 func _on_enemy_defeated(enemy: Node, _attacker: Node, points: int) -> void:
@@ -282,6 +529,9 @@ func _on_enemy_defeated(enemy: Node, _attacker: Node, points: int) -> void:
 
 
 func _draw() -> void:
+	if _in_bonus_stage:
+		return
+
 	var level: LevelDefinition = _current_level
 	var top_col: Color = level.sky_top_color if level != null else Color(0.04, 0.06, 0.14)
 	var bot_col: Color = level.sky_bottom_color if level != null else Color(0.10, 0.14, 0.28)
@@ -373,7 +623,6 @@ func _draw_clouds(top_color: Color, base_color: Color) -> void:
 		var cy: float = float(cloud["y"])
 		var w: float = float(cloud["width"])
 		var h: float = float(cloud["height"])
-		# Flat retro layered cloud silhouette
 		draw_rect(Rect2(cx - w * 0.5, cy, w, h * 0.55), base_color)
 		draw_rect(Rect2(cx - w * 0.38, cy - h * 0.35, w * 0.76, h * 0.55), top_color)
 		draw_rect(Rect2(cx - w * 0.18, cy - h * 0.62, w * 0.42, h * 0.38), top_color)
@@ -405,14 +654,11 @@ func _draw_water_shimmer(theme: StringName, sky_bottom: Color) -> void:
 
 
 func _draw_platform(rect: Rect2, body_color: Color, top_color: Color) -> void:
-	# Main body
 	draw_rect(rect, body_color)
-	# Subtle bottom shadow lip
 	draw_rect(
 		Rect2(rect.position.x, rect.position.y + rect.size.y - 3.0, rect.size.x, 3.0),
 		body_color.darkened(0.32)
 	)
-	# Subtle vertical retro block seams
 	var seam_col: Color = body_color.darkened(0.18)
 	var seam_x: float = rect.position.x + 24.0
 	while seam_x < rect.position.x + rect.size.x - 8.0:
@@ -423,7 +669,6 @@ func _draw_platform(rect: Rect2, body_color: Color, top_color: Color) -> void:
 			1.0
 		)
 		seam_x += 24.0
-	# Top cap strip + 1px highlight
 	draw_rect(Rect2(rect.position.x, rect.position.y, rect.size.x, 4.0), top_color)
 	draw_rect(Rect2(rect.position.x, rect.position.y, rect.size.x, 1.0), top_color.lightened(0.28))
 
@@ -450,3 +695,27 @@ func get_active_flippers() -> Array[FlipperBumper]:
 
 func get_hud() -> HUD:
 	return _hud
+
+
+func get_players() -> Array[Player]:
+	return _players
+
+
+func get_storm_cloud() -> StormCloud:
+	return _storm_cloud
+
+
+func get_bonus_stage() -> BonusStage:
+	return _bonus_stage
+
+
+func is_in_bonus_stage() -> bool:
+	return _in_bonus_stage
+
+
+func get_pause_overlay() -> PauseOverlay:
+	return _pause_overlay
+
+
+func get_game_over_overlay() -> GameOverOverlay:
+	return _game_over_overlay

@@ -13,3 +13,7 @@ signal hazard_triggered(hazard_type: StringName, target: Node, world_position: V
 signal game_over(final_score: int)
 signal entity_flapped(entity: Node, world_position: Vector2)
 signal body_bounced(entity: Node, other: Node, world_position: Vector2)
+signal lightning_spark_spawned(spark: Node, world_position: Vector2)
+signal fish_attack_started(target: Node, world_position: Vector2)
+signal bonus_stage_finished(bonus_score: int, perfect: bool)
+signal game_over_triggered(final_score: int)
