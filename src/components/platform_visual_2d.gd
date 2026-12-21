@@ -15,6 +15,10 @@ var _top_color: Color = Color(0.24, 0.74, 0.36)
 var _theme: StringName = &"day"
 
 
+func _init() -> void:
+	set_process(false)
+
+
 func configure_platforms(
 	rects: Array[Rect2],
 	body_color: Color,

@@ -6,7 +6,7 @@ extends Node
 ## (zero external audio files), with EventBus ducking, tension mode, and HTML5 gesture resume.
 
 const MIX_RATE: int = 22050
-const BASE_VOLUME_DB: float = -20.0
+const BASE_VOLUME_DB: float = -16.0
 const MUTED_VOLUME_DB: float = -80.0
 const TENSION_PITCH_SCALE: float = 1.045
 const DEFAULT_DUCK_DURATION_SEC: float = 0.6

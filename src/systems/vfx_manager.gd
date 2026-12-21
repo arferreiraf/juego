@@ -6,8 +6,8 @@ extends Node2D
 
 const HITSTOP_DURATION_MSEC: int = 35
 const HITSTOP_TIME_SCALE: float = 0.05
-const MAX_PARTICLES: int = 240
-const MAX_BUBBLES: int = 64
+const MAX_PARTICLES: int = 40
+const MAX_BUBBLES: int = 16
 
 const COLOR_PLAYER_BALLOON_A: Color = Color(0.98, 0.30, 0.28, 1.0)
 const COLOR_PLAYER_BALLOON_B: Color = Color(0.24, 0.66, 0.98, 1.0)
@@ -72,6 +72,7 @@ func _init() -> void:
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	z_index = 50
+	set_process(false)
 	_connect_event_bus()
 
 
@@ -199,6 +200,8 @@ func _process(delta: float) -> void:
 
 	if needs_redraw:
 		queue_redraw()
+	if _particles.is_empty() and _bubbles.is_empty() and not is_shaking() and not _hitstop_active:
+		set_process(false)
 
 
 func _trigger_shake(intensity: float, duration: float) -> void:
@@ -301,7 +304,7 @@ func _on_balloon_popped(victim: Node, _attacker: Node, remaining_balloons: int) 
 
 	_spawn_ring(origin, palette[0], 4.0, 22.0, 0.20)
 
-	var fragment_count: int = 14
+	var fragment_count: int = 10
 	for i: int in range(fragment_count):
 		var angle: float = (TAU * float(i) / float(fragment_count)) + _rng.randf_range(-0.22, 0.22)
 		var speed: float = _rng.randf_range(58.0, 148.0)
@@ -320,6 +323,7 @@ func _on_balloon_popped(victim: Node, _attacker: Node, remaining_balloons: int) 
 
 	_trigger_shake(3.4, 0.14)
 	_trigger_hitstop(HITSTOP_DURATION_MSEC)
+	set_process(true)
 	queue_redraw()
 
 
@@ -328,7 +332,7 @@ func _on_hazard_triggered(hazard_type: StringName, _target: Node, world_position
 		return
 
 	var origin: Vector2 = Vector2(world_position.x, minf(world_position.y, 338.0))
-	var droplet_count: int = 16 if hazard_type == &"water_splash" else 20
+	var droplet_count: int = 10 if hazard_type == &"water_splash" else 12
 	for i: int in range(droplet_count):
 		var spread: float = _rng.randf_range(-0.95, 0.95)
 		var up_speed: float = _rng.randf_range(85.0, 175.0)
@@ -360,6 +364,7 @@ func _on_hazard_triggered(hazard_type: StringName, _target: Node, world_position
 
 	var shake_mag: float = 3.2 if hazard_type == &"giant_fish" else 2.2
 	_trigger_shake(shake_mag, 0.14)
+	set_process(true)
 	queue_redraw()
 
 
@@ -371,7 +376,7 @@ func _on_enemy_defeated(enemy: Node, _attacker: Node, _points: int) -> void:
 		Color(0.60, 1.0, 0.86, 0.44),
 	]
 
-	var bubble_count: int = 8
+	var bubble_count: int = 5
 	for i: int in range(bubble_count):
 		var bubble: BubbleData = BubbleData.new()
 		bubble.origin_x = origin.x + _rng.randf_range(-16.0, 16.0)
@@ -385,8 +390,8 @@ func _on_enemy_defeated(enemy: Node, _attacker: Node, _points: int) -> void:
 		bubble.lifetime = _rng.randf_range(1.2, 2.0)
 		_append_bubble(bubble)
 
-	for i: int in range(8):
-		var angle: float = (TAU * float(i) / 8.0) + _rng.randf_range(-0.2, 0.2)
+	for i: int in range(6):
+		var angle: float = (TAU * float(i) / 6.0) + _rng.randf_range(-0.2, 0.2)
 		var spark: ParticleData = ParticleData.new()
 		spark.kind = ParticleKind.SPARK
 		spark.position = origin
@@ -399,6 +404,7 @@ func _on_enemy_defeated(enemy: Node, _attacker: Node, _points: int) -> void:
 		_append_particle(spark)
 
 	_trigger_shake(4.0, 0.18)
+	set_process(true)
 	queue_redraw()
 
 
@@ -428,6 +434,7 @@ func _on_body_bounced(_entity: Node, _other: Node, world_position: Vector2) -> v
 		_append_particle(spark)
 
 	_trigger_shake(1.8, 0.08)
+	set_process(true)
 	queue_redraw()
 
 
@@ -442,8 +449,8 @@ func _on_player_died(player: Node, _cause: String) -> void:
 
 	_spawn_ring(origin, Color(1.0, 0.45, 0.28, 1.0), 6.0, 34.0, 0.30)
 
-	for i: int in range(18):
-		var angle: float = (TAU * float(i) / 18.0) + _rng.randf_range(-0.18, 0.18)
+	for i: int in range(12):
+		var angle: float = (TAU * float(i) / 12.0) + _rng.randf_range(-0.18, 0.18)
 		var speed: float = _rng.randf_range(68.0, 175.0)
 		var shard: ParticleData = ParticleData.new()
 		shard.kind = ParticleKind.SHARD if (i % 3 != 0) else ParticleKind.SPARK
@@ -459,6 +466,7 @@ func _on_player_died(player: Node, _cause: String) -> void:
 		_append_particle(shard)
 
 	_trigger_shake(6.5, 0.28)
+	set_process(true)
 	queue_redraw()
 
 
@@ -492,7 +500,7 @@ func _draw() -> void:
 				draw_line(p.position - perp * (len_px * 0.55), p.position + perp * (len_px * 0.55), col, 1.4)
 			ParticleKind.RING:
 				var radius: float = lerpf(p.size, p.end_size, t)
-				draw_arc(p.position, radius, 0.0, TAU, 20, col, maxf(1.0, 2.5 * alpha))
+				draw_arc(p.position, radius, 0.0, TAU, 12, col, maxf(1.0, 2.5 * alpha))
 			ParticleKind.STAR:
 				var radius: float = lerpf(p.size, p.end_size, t)
 				_draw_comic_star(p.position, radius, p.rotation, col)
@@ -503,7 +511,7 @@ func _draw() -> void:
 		var fill: Color = Color(b.color.r, b.color.g, b.color.b, b.color.a * fade)
 		var rim: Color = Color(0.92, 0.99, 1.0, 0.82 * fade)
 		draw_circle(b.position, b.radius, fill)
-		draw_arc(b.position, b.radius, 0.0, TAU, 18, rim, 1.2)
+		draw_arc(b.position, b.radius, 0.0, TAU, 12, rim, 1.2)
 		var spec_offset: Vector2 = Vector2(-b.radius * 0.34, -b.radius * 0.34)
 		draw_circle(b.position + spec_offset, maxf(1.0, b.radius * 0.24), Color(1.0, 1.0, 1.0, 0.85 * fade))
 

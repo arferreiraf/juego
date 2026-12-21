@@ -144,6 +144,16 @@ func test_vfx_enemy_defeated_hazard_and_bounce_reactions() -> void:
 
 	assert_eq(vfx.get_active_particle_count(), 0, "Particles should expire cleanly over time")
 	assert_eq(vfx.get_active_bubble_count(), 0, "Bubbles should expire cleanly over time")
+	assert_false(vfx.is_processing(), "VFXManager should stop _process() when idle")
+
+	# Repeated bursts must stay capped at VFXManager.MAX_PARTICLES (<= 40)
+	assert_lte(VFXManager.MAX_PARTICLES, 40, "MAX_PARTICLES must be capped <= 40 for WebGL")
+	for _burst: int in range(8):
+		EventBus.balloon_popped.emit(enemy_stub, null, 1)
+	assert_lte(vfx.get_active_particle_count(), VFXManager.MAX_PARTICLES, "Active particles must stay <= MAX_PARTICLES")
+	OS.delay_msec(45)
+	vfx._process(0.016)
+	assert_almost_eq(Engine.time_scale, 1.0, 0.001)
 
 
 func test_vfx_exit_tree_restores_time_scale_shake_and_disconnects() -> void:
@@ -215,8 +225,8 @@ func test_bgm_sequencer_synthesizes_all_four_looping_tracks() -> void:
 
 	assert_eq(bgm.process_mode, Node.PROCESS_MODE_ALWAYS, "BgmSequencer must run with PROCESS_MODE_ALWAYS")
 	assert_true(bgm.is_in_group("bgm_sequencer"), "BgmSequencer must register in bgm_sequencer group")
-	assert_lte(BgmSequencer.BASE_VOLUME_DB, -19.0, "BGM base volume should be soft (<= -19 dB)")
-	assert_gte(BgmSequencer.BASE_VOLUME_DB, -21.0, "BGM base volume should remain audible (>= -21 dB)")
+	assert_lte(BgmSequencer.BASE_VOLUME_DB, -15.0, "BGM base volume should be balanced (<= -15 dB)")
+	assert_gte(BgmSequencer.BASE_VOLUME_DB, -17.0, "BGM base volume should be balanced (>= -17 dB)")
 	assert_eq(BgmSequencer.MIX_RATE, 22050, "BGM mix rate should be 22050 Hz")
 
 	var themes: Array[StringName] = bgm.get_available_themes()

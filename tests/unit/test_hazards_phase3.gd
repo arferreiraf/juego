@@ -234,3 +234,21 @@ func test_water_zone_giant_fish_misses_when_target_escapes_bite_radius() -> void
 	await wait_physics_frames(64)
 	assert_false(player.is_dead, "Player who dodged outside bite radius should survive the lunge")
 	assert_eq(water.get_fish_phase(), WaterZone.FishPhase.IDLE, "Fish should return to IDLE after missed lunge")
+
+
+func test_water_zone_static_surface_zero_idle_redraws() -> void:
+	var water_scene: PackedScene = load("res://src/entities/hazards/water_zone.tscn") as PackedScene
+	var water: WaterZone = water_scene.instantiate() as WaterZone
+	add_child_autofree(water)
+
+	await wait_process_frames(2)
+	var fx_layer: Node2D = water.get_fish_fx_layer()
+	assert_not_null(fx_layer, "WaterZone should create FishFxLayer")
+	assert_false(fx_layer.visible, "FishFxLayer must stay hidden while IDLE")
+	assert_false(fx_layer.is_processing(), "FishFxLayer must not run _process() in IDLE")
+
+	var draws_before: int = water.get_static_water_draw_count()
+	assert_gte(draws_before, 1, "Static water surface should draw once on ready")
+	await wait_physics_frames(12)
+	await wait_process_frames(2)
+	assert_eq(water.get_static_water_draw_count(), draws_before, "Static water surface must not redraw during IDLE")

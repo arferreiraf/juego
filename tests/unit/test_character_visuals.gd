@@ -272,9 +272,12 @@ func test_scenery_backdrop_coverage_themes_scroll_and_slow_mo() -> void:
 		assert_eq(backdrop.get_theme(), lvl.atmosphere_theme)
 		assert_eq(backdrop.get_sky_top_color(), lvl.sky_top_color)
 		assert_eq(backdrop.get_sky_bottom_color(), lvl.sky_bottom_color)
+		if lvl.atmosphere_theme == &"storm":
+			assert_true(backdrop.is_processing(), "Storm theme should process rain scrolling")
+		else:
+			assert_false(backdrop.is_processing(), "Non-storm theme %s must disable _process()" % String(lvl.atmosphere_theme))
 		if not seen_themes.has(lvl.atmosphere_theme):
 			seen_themes.append(lvl.atmosphere_theme)
-		backdrop._process(0.15)
 		await wait_process_frames(1)
 
 	assert_true(seen_themes.has(&"day"), "Catalog should exercise day theme")
@@ -285,11 +288,13 @@ func test_scenery_backdrop_coverage_themes_scroll_and_slow_mo() -> void:
 	# Null level fallback should remain safe
 	backdrop.configure_from_level(null)
 	assert_eq(backdrop.get_theme(), &"day")
+	assert_false(backdrop.is_processing())
 
-	# Custom scrolling configuration, slow-mo tint, and wrap guide removal verification
+	# Custom scrolling configuration, slow-mo tint, and zero-redraw cached layers verification
 	backdrop.configure_custom(&"storm", Color(0.05, 0.08, 0.16), Color(0.12, 0.24, 0.30), true, false)
 	assert_eq(backdrop.get_theme(), &"storm")
 	assert_true(backdrop.is_scrolling())
+	assert_true(backdrop.is_processing())
 	assert_false(backdrop.are_wrap_guides_visible(), "Wrap guide lines must never be shown")
 
 	backdrop.set_scroll_offset(425.0)
@@ -302,14 +307,18 @@ func test_scenery_backdrop_coverage_themes_scroll_and_slow_mo() -> void:
 	backdrop.set_wrap_guides_visible(true)
 	assert_false(backdrop.are_wrap_guides_visible(), "Wrap guide lines must stay disabled even if setter is called")
 
-	# Static sky/terrain layer must NOT redraw on _process(), while cloud nodes stay mounted
-	assert_gt(backdrop.get_cloud_node_count(), 0, "Backdrop should mount lightweight cloud child nodes")
-	await wait_process_frames(1)
+	# Static sky, static clouds (<= 7), and rain panels must NOT redraw during _process()
+	assert_eq(backdrop.get_cloud_node_count(), 7, "Backdrop should render 7 well-distributed static clouds")
+	await wait_process_frames(2)
 	var static_draws_before: int = backdrop.get_static_draw_count()
+	var clouds_draws_before: int = backdrop.get_clouds_draw_count()
+	var rain_draws_before: int = backdrop.get_rain_draw_count()
 	for _p: int in range(6):
 		backdrop._process(0.1)
-	await wait_process_frames(1)
+	await wait_process_frames(2)
 	assert_eq(backdrop.get_static_draw_count(), static_draws_before, "Static sky layer must not redraw during _process()")
+	assert_eq(backdrop.get_clouds_draw_count(), clouds_draws_before, "Static clouds layer must not redraw during _process()")
+	assert_eq(backdrop.get_rain_draw_count(), rain_draws_before, "Rain panels must scroll by transform with zero redraws")
 
 	backdrop.set_slow_mo_tint(false)
 	assert_false(backdrop.is_slow_mo_tint_active())
