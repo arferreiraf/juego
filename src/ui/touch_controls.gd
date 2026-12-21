@@ -469,10 +469,14 @@ func _sync_visibility() -> void:
 	var tree_paused: bool = is_inside_tree() and get_tree() != null and get_tree().paused
 	var portrait_blocked: bool = _orientation_guard != null and _orientation_guard.is_portrait_blocked()
 	var show_controls: bool = _touch_enabled and not _gameplay_blocked and not GameManager.is_game_over and not tree_paused and not portrait_blocked
+	var changed: bool = (visible != _touch_enabled)
 	if _canvas_view != null:
+		if _canvas_view.visible != show_controls:
+			changed = true
 		_canvas_view.visible = show_controls
 	visible = _touch_enabled
-	_request_redraw()
+	if changed:
+		_request_redraw()
 
 
 func _request_redraw() -> void:

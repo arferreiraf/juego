@@ -3,9 +3,23 @@ extends RefCounted
 
 ## Shared procedural drawing helper for retro-modern glossy teardrop balloons
 ## with crisp dark outlines, directional volume shading, double specular highlights,
-## tied bottom knot, and flexible curved string.
+## tied bottom knot, and flexible curved string. Uses precomputed unit LUTs.
 
 const OUTLINE_COLOR: Color = Color("#141824")
+
+static var _luts_ready: bool = false
+static var _unit_teardrop_12: PackedVector2Array = PackedVector2Array()
+static var _unit_dome_10: PackedVector2Array = PackedVector2Array()
+static var _unit_spec_8: PackedVector2Array = PackedVector2Array()
+
+
+static func _ensure_luts() -> void:
+	if _luts_ready:
+		return
+	_luts_ready = true
+	_unit_teardrop_12 = _build_unit_teardrop(12)
+	_unit_dome_10 = _build_unit_teardrop(10)
+	_unit_spec_8 = _build_unit_tilted_ellipse(-0.52, 8)
 
 
 static func draw_balloon(
@@ -20,6 +34,7 @@ static func draw_balloon(
 ) -> void:
 	if canvas == null or radius <= 0.05:
 		return
+	_ensure_luts()
 
 	var rx: float = radius * 0.96
 	var ry: float = radius * 1.12
@@ -49,21 +64,21 @@ static func draw_balloon(
 	canvas.draw_colored_polygon(knot_poly, base_color.darkened(0.24))
 
 	# 3. Crisp #141824 outer teardrop silhouette
-	var outline_poly: PackedVector2Array = _build_teardrop_polygon(center, rx + outline_pad, ry + outline_pad, 20)
+	var outline_poly: PackedVector2Array = _scale_lut(_unit_teardrop_12, center, rx + outline_pad, ry + outline_pad)
 	canvas.draw_colored_polygon(outline_poly, OUTLINE_COLOR)
 
 	# 4. Rich shadowed base body (creates deep right/bottom rim shade naturally)
-	var body_poly: PackedVector2Array = _build_teardrop_polygon(center, rx, ry, 20)
+	var body_poly: PackedVector2Array = _scale_lut(_unit_teardrop_12, center, rx, ry)
 	canvas.draw_colored_polygon(body_poly, base_color.darkened(0.28))
 
 	# 5. Primary lit body offset slightly toward upper-left light source
 	var main_center: Vector2 = center + Vector2(-rx * 0.09, -ry * 0.07)
-	var main_poly: PackedVector2Array = _build_teardrop_polygon(main_center, rx * 0.89, ry * 0.90, 18)
+	var main_poly: PackedVector2Array = _scale_lut(_unit_teardrop_12, main_center, rx * 0.89, ry * 0.90)
 	canvas.draw_colored_polygon(main_poly, base_color)
 
 	# 6. Upper-left soft dome highlight for glossy latex curvature
 	var dome_center: Vector2 = center + Vector2(-rx * 0.19, -ry * 0.21)
-	var dome_poly: PackedVector2Array = _build_teardrop_polygon(dome_center, rx * 0.58, ry * 0.56, 14)
+	var dome_poly: PackedVector2Array = _scale_lut(_unit_dome_10, dome_center, rx * 0.58, ry * 0.56)
 	var dome_color: Color = base_color.lightened(0.26)
 	dome_color.a = 0.62
 	canvas.draw_colored_polygon(dome_poly, dome_color)
@@ -77,7 +92,7 @@ static func draw_balloon(
 			radius * 0.76,
 			0.25,
 			1.18,
-			8,
+			5,
 			bounce_color,
 			maxf(0.8, radius * 0.14)
 		)
@@ -86,7 +101,7 @@ static func draw_balloon(
 	var spec_center: Vector2 = center + Vector2(-rx * 0.36, -ry * 0.36)
 	var spec_rx: float = maxf(0.65, radius * 0.24)
 	var spec_ry: float = maxf(0.9, radius * 0.36)
-	var spec_poly: PackedVector2Array = _build_tilted_ellipse(spec_center, spec_rx, spec_ry, -0.52, 12)
+	var spec_poly: PackedVector2Array = _scale_spec_lut(_unit_spec_8, spec_center, spec_rx, spec_ry)
 	canvas.draw_colored_polygon(spec_poly, Color(1.0, 1.0, 1.0, 0.92))
 
 	if radius >= 2.8:
@@ -113,7 +128,8 @@ static func _build_string_points(
 	sway_x: float
 ) -> PackedVector2Array:
 	var pts: PackedVector2Array = PackedVector2Array()
-	var segments: int = 8
+	var segments: int = 5
+	pts.resize(segments + 1)
 	var wave_amp: float = clampf(radius * 0.20, 0.4, 1.65)
 	var mid_ctrl: Vector2 = anchor.lerp(knot_bottom, 0.5) + Vector2(sway_x * 0.75, 0.0)
 	for i: int in range(segments + 1):
@@ -122,42 +138,51 @@ static func _build_string_points(
 		var curve_pt: Vector2 = (omt * omt) * anchor + (2.0 * omt * t) * mid_ctrl + (t * t) * knot_bottom
 		var envelope: float = sin(t * PI)
 		var wave_x: float = sin(anim_time * 5.0 + phase + t * 4.2) * wave_amp * envelope
-		pts.append(curve_pt + Vector2(wave_x, 0.0))
+		pts[i] = curve_pt + Vector2(wave_x, 0.0)
 	return pts
 
 
-static func _build_teardrop_polygon(center: Vector2, rx: float, ry: float, steps: int) -> PackedVector2Array:
+static func _scale_lut(lut: PackedVector2Array, center: Vector2, rx: float, ry: float) -> PackedVector2Array:
 	var pts: PackedVector2Array = PackedVector2Array()
+	var count: int = lut.size()
+	pts.resize(count)
+	for i: int in range(count):
+		var u: Vector2 = lut[i]
+		pts[i] = Vector2(center.x + u.x * rx, center.y + u.y * ry)
+	return pts
+
+
+static func _scale_spec_lut(lut: PackedVector2Array, center: Vector2, rx: float, ry: float) -> PackedVector2Array:
+	var pts: PackedVector2Array = PackedVector2Array()
+	var count: int = lut.size()
+	pts.resize(count)
+	var c_t: float = cos(-0.52)
+	var s_t: float = sin(-0.52)
+	for i: int in range(count):
+		var u: Vector2 = lut[i]
+		var lx: float = u.x * rx
+		var ly: float = u.y * ry
+		pts[i] = Vector2(center.x + lx * c_t - ly * s_t, center.y + lx * s_t + ly * c_t)
+	return pts
+
+
+static func _build_unit_teardrop(steps: int) -> PackedVector2Array:
+	var pts: PackedVector2Array = PackedVector2Array()
+	pts.resize(steps)
 	for i: int in range(steps):
 		var angle: float = (float(i) / float(steps)) * TAU
 		var cos_a: float = cos(angle)
 		var sin_a: float = sin(angle)
-		# Fuller dome above the equator and graceful teardrop taper toward the knot
-		var width_mod: float = 1.0
-		if sin_a > 0.0:
-			width_mod = 1.0 - pow(sin_a, 1.35) * 0.24
-		else:
-			width_mod = 1.0 + (-sin_a) * 0.05
-		var y_stretch: float = ry * (1.03 if sin_a > 0.0 else 0.97)
-		pts.append(center + Vector2(cos_a * rx * width_mod, sin_a * y_stretch))
+		var width_mod: float = 1.0 - pow(sin_a, 1.35) * 0.24 if sin_a > 0.0 else 1.0 + (-sin_a) * 0.05
+		var y_stretch: float = 1.03 if sin_a > 0.0 else 0.97
+		pts[i] = Vector2(cos_a * width_mod, sin_a * y_stretch)
 	return pts
 
 
-static func _build_tilted_ellipse(
-	center: Vector2,
-	rx: float,
-	ry: float,
-	tilt_rad: float,
-	steps: int
-) -> PackedVector2Array:
+static func _build_unit_tilted_ellipse(_tilt_rad: float, steps: int) -> PackedVector2Array:
 	var pts: PackedVector2Array = PackedVector2Array()
-	var c_t: float = cos(tilt_rad)
-	var s_t: float = sin(tilt_rad)
+	pts.resize(steps)
 	for i: int in range(steps):
 		var angle: float = (float(i) / float(steps)) * TAU
-		var lx: float = cos(angle) * rx
-		var ly: float = sin(angle) * ry
-		var rx_rot: float = lx * c_t - ly * s_t
-		var ry_rot: float = lx * s_t + ly * c_t
-		pts.append(center + Vector2(rx_rot, ry_rot))
+		pts[i] = Vector2(cos(angle), sin(angle))
 	return pts

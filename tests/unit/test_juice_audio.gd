@@ -215,6 +215,9 @@ func test_bgm_sequencer_synthesizes_all_four_looping_tracks() -> void:
 
 	assert_eq(bgm.process_mode, Node.PROCESS_MODE_ALWAYS, "BgmSequencer must run with PROCESS_MODE_ALWAYS")
 	assert_true(bgm.is_in_group("bgm_sequencer"), "BgmSequencer must register in bgm_sequencer group")
+	assert_lte(BgmSequencer.BASE_VOLUME_DB, -19.0, "BGM base volume should be soft (<= -19 dB)")
+	assert_gte(BgmSequencer.BASE_VOLUME_DB, -21.0, "BGM base volume should remain audible (>= -21 dB)")
+	assert_eq(BgmSequencer.MIX_RATE, 22050, "BGM mix rate should be 22050 Hz")
 
 	var themes: Array[StringName] = bgm.get_available_themes()
 	assert_eq(themes.size(), 4, "BgmSequencer must expose all 4 chiptune themes")
@@ -235,16 +238,25 @@ func test_bgm_sequencer_synthesizes_all_four_looping_tracks() -> void:
 		assert_eq(stream.loop_end, stream.data.size() / 2, "loop_end should match sample count for %s" % String(theme))
 		assert_gt(stream.get_length(), 1.0, "BGM duration should be > 1.0s for %s" % String(theme))
 
-		# Verify audio actually contains non-zero waveform energy
+		# Verify audio actually contains non-zero waveform energy AND a quiet rest tail before loop restart
 		var peak: int = 0
-		var sample_step: int = maxi(1, (stream.data.size() / 2) / 512)
 		var total_samples: int = stream.data.size() / 2
+		var sample_step: int = maxi(1, total_samples / 512)
 		for idx: int in range(0, total_samples, sample_step):
 			var s_val: int = absi(stream.data.decode_s16(idx * 2))
 			if s_val > peak:
 				peak = s_val
 		assert_gt(peak, 500, "Track %s should contain audible synthesized waveform" % String(theme))
 
+		var tail_start: int = int(float(total_samples) * 0.95)
+		var tail_peak: int = 0
+		for t_idx: int in range(tail_start, total_samples, maxi(1, (total_samples - tail_start) / 64)):
+			var t_val: int = absi(stream.data.decode_s16(t_idx * 2))
+			if t_val > tail_peak:
+				tail_peak = t_val
+		assert_lt(tail_peak, 250, "Track %s should end with a quiet breathing rest before loop restart" % String(theme))
+
+	assert_eq(BgmSequencer.get_cached_theme_count(), 4, "All 4 BGM tracks should be cached in static PCM cache")
 	assert_null(bgm.get_track_stream(&"unknown_theme"))
 	assert_false(bgm.play_theme(&"unknown_theme"))
 

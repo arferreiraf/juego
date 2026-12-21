@@ -11,6 +11,9 @@ const WATER_VISUAL_MAX_X: float = 1000.0
 const WATER_VISUAL_WIDTH: float = WATER_VISUAL_MAX_X - WATER_VISUAL_MIN_X
 const FISH_BASE_Y: float = 354.0
 const FISH_LEAP_HEIGHT: float = 62.0
+const WAVE_STEP_BACK_X: float = 32.0
+const WAVE_STEP_FORE_X: float = 28.0
+const WATER_IDLE_REDRAW_INTERVAL: float = 0.033
 
 @export var fish_trigger_time: float = 1.2
 @export var fish_telegraph_duration: float = 0.45
@@ -18,6 +21,7 @@ const FISH_LEAP_HEIGHT: float = 62.0
 @export var fish_bite_radius_x: float = 38.0
 
 var _wave_time: float = 0.0
+var _water_redraw_accum: float = 0.0
 var _dwell_timers: Dictionary = {}
 var _fish_phase: FishPhase = FishPhase.IDLE
 var _fish_locked_x: float = 320.0
@@ -28,13 +32,33 @@ var _fish_target: Node2D = null
 var _fish_bite_checked: bool = false
 var _splash_droplets: Array[Dictionary] = []
 
+var _back_crest_pts: PackedVector2Array = PackedVector2Array()
+var _back_poly_pts: PackedVector2Array = PackedVector2Array()
+var _mid_crest_pts: PackedVector2Array = PackedVector2Array()
+var _mid_poly_pts: PackedVector2Array = PackedVector2Array()
+var _fore_crest_pts: PackedVector2Array = PackedVector2Array()
+var _fore_poly_pts: PackedVector2Array = PackedVector2Array()
+
 @onready var _surface_area: Area2D = $SurfaceKillArea as Area2D
 @onready var _hover_area: Area2D = $FishHoverArea as Area2D
 
 
 func _ready() -> void:
+	_init_wave_buffers()
 	_surface_area.body_entered.connect(_on_surface_body_entered)
 	_hover_area.body_exited.connect(_on_hover_body_exited)
+
+
+func _init_wave_buffers() -> void:
+	var back_count: int = int(ceilf(WATER_VISUAL_WIDTH / WAVE_STEP_BACK_X)) + 1
+	_back_crest_pts.resize(back_count)
+	_back_poly_pts.resize(back_count + 2)
+	_mid_crest_pts.resize(back_count)
+	_mid_poly_pts.resize(back_count + 2)
+
+	var fore_count: int = int(ceilf(WATER_VISUAL_WIDTH / WAVE_STEP_FORE_X)) + 1
+	_fore_crest_pts.resize(fore_count)
+	_fore_poly_pts.resize(fore_count + 2)
 
 
 func get_fish_phase() -> FishPhase:
@@ -88,7 +112,14 @@ func _physics_process(delta: float) -> void:
 		_:
 			pass
 
-	queue_redraw()
+	if _fish_phase != FishPhase.IDLE or not _splash_droplets.is_empty():
+		_water_redraw_accum = 0.0
+		queue_redraw()
+	else:
+		_water_redraw_accum += delta
+		if _water_redraw_accum >= WATER_IDLE_REDRAW_INTERVAL:
+			_water_redraw_accum = 0.0
+			queue_redraw()
 
 
 func _is_body_dead(body: Node) -> bool:
@@ -199,6 +230,8 @@ func _on_hover_body_exited(body: Node2D) -> void:
 func _draw() -> void:
 	# 1. Back translucent wave band across [-360, 1000] (behind leaping Giant Fish)
 	_draw_wave_band(
+		_back_crest_pts,
+		_back_poly_pts,
 		WATER_SURFACE_Y - 1.8,
 		2.0,
 		2.8,
@@ -219,6 +252,8 @@ func _draw() -> void:
 
 	# 4. Mid phase-shifted wave band across [-360, 1000]
 	_draw_wave_band(
+		_mid_crest_pts,
+		_mid_poly_pts,
 		WATER_SURFACE_Y + 1.5,
 		2.5,
 		3.7,
@@ -244,6 +279,8 @@ func _draw() -> void:
 
 
 func _draw_wave_band(
+	crest_pts: PackedVector2Array,
+	poly_pts: PackedVector2Array,
 	base_y: float,
 	amp: float,
 	speed: float,
@@ -253,69 +290,66 @@ func _draw_wave_band(
 	crest_color: Color,
 	crest_width: float
 ) -> void:
-	var step_x: float = 20.0
-	var count: int = int(WATER_VISUAL_WIDTH / step_x)
-	var crest_pts: PackedVector2Array = PackedVector2Array()
-	var poly_pts: PackedVector2Array = PackedVector2Array()
-
-	for i: int in range(count + 1):
-		var x: float = WATER_VISUAL_MIN_X + float(i) * step_x
+	if crest_pts.is_empty():
+		_init_wave_buffers()
+	var count: int = crest_pts.size()
+	for i: int in range(count):
+		var x: float = minf(WATER_VISUAL_MAX_X, WATER_VISUAL_MIN_X + float(i) * WAVE_STEP_BACK_X)
 		var y: float = base_y + sin(_wave_time * speed + x * freq + phase) * amp
 		var pt: Vector2 = Vector2(x, y)
-		crest_pts.append(pt)
-		poly_pts.append(pt)
+		crest_pts[i] = pt
+		poly_pts[i] = pt
 
-	poly_pts.append(Vector2(WATER_VISUAL_MAX_X, WATER_SURFACE_Y + 44.0))
-	poly_pts.append(Vector2(WATER_VISUAL_MIN_X, WATER_SURFACE_Y + 44.0))
+	poly_pts[count] = Vector2(WATER_VISUAL_MAX_X, WATER_SURFACE_Y + 44.0)
+	poly_pts[count + 1] = Vector2(WATER_VISUAL_MIN_X, WATER_SURFACE_Y + 44.0)
 	draw_colored_polygon(poly_pts, fill_color)
 	draw_polyline(crest_pts, crest_color, crest_width, false)
 
 
 func _draw_foreground_wave_and_foam() -> void:
-	var step_x: float = 16.0
-	var count: int = int(WATER_VISUAL_WIDTH / step_x)
-	var crest_pts: PackedVector2Array = PackedVector2Array()
-	var poly_pts: PackedVector2Array = PackedVector2Array()
-
-	for i: int in range(count + 1):
-		var x: float = WATER_VISUAL_MIN_X + float(i) * step_x
+	if _fore_crest_pts.is_empty():
+		_init_wave_buffers()
+	var count: int = _fore_crest_pts.size()
+	for i: int in range(count):
+		var x: float = minf(WATER_VISUAL_MAX_X, WATER_VISUAL_MIN_X + float(i) * WAVE_STEP_FORE_X)
 		var primary: float = sin(_wave_time * 4.2 + x * 0.032) * 2.5
 		var secondary: float = cos(_wave_time * 2.7 - x * 0.019) * 1.1
 		var y: float = WATER_SURFACE_Y + 3.8 + primary + secondary
 		var pt: Vector2 = Vector2(x, y)
-		crest_pts.append(pt)
-		poly_pts.append(pt)
+		_fore_crest_pts[i] = pt
+		_fore_poly_pts[i] = pt
 
-	poly_pts.append(Vector2(WATER_VISUAL_MAX_X, WATER_SURFACE_Y + 44.0))
-	poly_pts.append(Vector2(WATER_VISUAL_MIN_X, WATER_SURFACE_Y + 44.0))
-	draw_colored_polygon(poly_pts, Color(0.06, 0.22, 0.52, 0.88))
+	_fore_poly_pts[count] = Vector2(WATER_VISUAL_MAX_X, WATER_SURFACE_Y + 44.0)
+	_fore_poly_pts[count + 1] = Vector2(WATER_VISUAL_MIN_X, WATER_SURFACE_Y + 44.0)
+	draw_colored_polygon(_fore_poly_pts, Color(0.06, 0.22, 0.52, 0.88))
 
 	# Crisp dark contour + vibrant cyan-white wave crest line
-	draw_polyline(crest_pts, Color(0.08, 0.10, 0.16, 0.55), 3.6, false)
-	draw_polyline(crest_pts, Color(0.42, 0.84, 1.0, 0.94), 2.3, false)
+	draw_polyline(_fore_crest_pts, Color(0.08, 0.10, 0.16, 0.55), 3.6, false)
+	draw_polyline(_fore_crest_pts, Color(0.42, 0.84, 1.0, 0.94), 2.3, false)
 
 	# Animated bright white foam caps riding wave peaks across [-360, 1000]
-	for i: int in range(1, crest_pts.size() - 1):
-		var prev_y: float = crest_pts[i - 1].y
-		var curr_pt: Vector2 = crest_pts[i]
-		var next_y: float = crest_pts[i + 1].y
+	for i: int in range(1, count - 1):
+		var prev_y: float = _fore_crest_pts[i - 1].y
+		var curr_pt: Vector2 = _fore_crest_pts[i]
+		var next_y: float = _fore_crest_pts[i + 1].y
 		if curr_pt.y <= prev_y and curr_pt.y <= next_y:
 			var foam_w: float = 7.5 + 3.0 * sin(_wave_time * 3.8 + curr_pt.x * 0.05)
 			draw_line(
 				curr_pt + Vector2(-foam_w, -0.4),
 				curr_pt + Vector2(foam_w, -0.4),
 				Color(0.95, 0.99, 1.0, 0.92),
-				2.0
+				2.0,
+				false
 			)
 			draw_circle(curr_pt + Vector2(foam_w + 3.5, 0.8), 1.25, Color(0.92, 0.98, 1.0, 0.72))
 
 
 func _draw_water_reflections() -> void:
 	# Soft drifting reflection glints across [-360, 1000]
-	var shimmer_count: int = 34
+	var shimmer_count: int = 16
 	for i: int in range(shimmer_count):
 		var frac: float = float(i) / float(shimmer_count)
-		var base_x: float = lerpf(WATER_VISUAL_MIN_X + 12.0, WATER_VISUAL_MAX_X - 12.0, frac)
+		var base_x: float = lerpf(WATER_VISUAL_MIN_X + 20.0, WATER_VISUAL_MAX_X - 20.0, frac)
 		var drift_x: float = sin(_wave_time * 1.9 + float(i) * 1.6) * 12.0
 		var y_row: float = WATER_SURFACE_Y + 9.5 + fmod(float(i) * 5.3, 14.5)
 		var half_len: float = 8.0 + 7.0 * (0.5 + 0.5 * sin(_wave_time * 3.1 + float(i) * 2.1))
@@ -324,7 +358,8 @@ func _draw_water_reflections() -> void:
 			Vector2(base_x + drift_x - half_len, y_row),
 			Vector2(base_x + drift_x + half_len, y_row),
 			Color(0.68, 0.94, 1.0, alpha),
-			1.4
+			1.4,
+			false
 		)
 
 

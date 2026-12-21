@@ -6,9 +6,9 @@ extends Node
 ## (zero external audio files), with EventBus ducking, tension mode, and HTML5 gesture resume.
 
 const MIX_RATE: int = 22050
-const BASE_VOLUME_DB: float = -13.0
+const BASE_VOLUME_DB: float = -20.0
 const MUTED_VOLUME_DB: float = -80.0
-const TENSION_PITCH_SCALE: float = 1.08
+const TENSION_PITCH_SCALE: float = 1.045
 const DEFAULT_DUCK_DURATION_SEC: float = 0.6
 const DEFAULT_DUCK_DROP_DB: float = -6.0
 
@@ -85,6 +85,10 @@ func _process(delta: float) -> void:
 		var release_t: float = clampf((_duck_elapsed - _duck_hold_duration) / release_len, 0.0, 1.0)
 		_duck_offset_db = lerpf(_duck_target_offset_db, 0.0, release_t)
 	_apply_player_state()
+
+
+static func get_cached_theme_count() -> int:
+	return _shared_pcm_cache.size()
 
 
 func get_available_themes() -> Array[StringName]:
@@ -406,124 +410,119 @@ func _synthesize_theme(theme_name: StringName) -> AudioStreamWAV:
 
 
 func _build_title_theme() -> AudioStreamWAV:
-	# Playful welcoming 8-bit melody in C Major (132 BPM, 64 eighth-note steps ~ 7.27s)
-	# MIDI refs: C5=72 D5=74 E5=76 F5=77 G5=79 A5=81 B5=83 C6=84 | Bass: C3=48 F3=53 G3=55 A3=57
+	# Gentle, airy welcoming 8-bit motif in C Major (124 BPM, 64 steps, ~1.5-beat rest at loop end)
 	var lead: PackedInt32Array = PackedInt32Array([
-		72, 0, 76, 79, 81, 0, 79, 76, 74, 0, 79, 0, 76, 74, 72, 0,
-		77, 0, 81, 79, 76, 0, 72, 74, 76, 74, 72, 0, 79, 0, 0, 0,
-		72, 76, 79, 84, 81, 0, 79, 76, 77, 79, 81, 77, 79, 0, 76, 0,
-		74, 76, 77, 79, 81, 79, 76, 74, 72, 0, 79, 76, 72, 0, 0, 0,
+		72, 0, 76, 0, 79, 0, 76, 0, 74, 0, 0, 0, 72, 0, 0, 0,
+		77, 0, 81, 0, 79, 0, 76, 0, 74, 0, 0, 0, 0, 0, 0, 0,
+		72, 0, 76, 79, 81, 0, 79, 0, 77, 0, 76, 0, 74, 0, 0, 0,
+		76, 0, 74, 0, 72, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 	])
 	var arp: PackedInt32Array = PackedInt32Array([
-		60, 64, 67, 64, 60, 64, 67, 64, 59, 62, 67, 62, 60, 64, 67, 64,
-		65, 69, 72, 69, 64, 67, 72, 67, 62, 65, 69, 65, 59, 62, 67, 62,
-		60, 64, 67, 72, 69, 64, 60, 64, 65, 69, 72, 69, 64, 67, 72, 67,
-		62, 65, 69, 65, 59, 62, 67, 62, 60, 64, 67, 64, 60, 0, 67, 0,
+		0, 64, 0, 67, 0, 64, 0, 0, 0, 62, 0, 67, 0, 64, 0, 0,
+		0, 69, 0, 72, 0, 67, 0, 0, 0, 65, 0, 62, 0, 0, 0, 0,
+		0, 64, 0, 67, 0, 69, 0, 0, 0, 65, 0, 64, 0, 62, 0, 0,
+		0, 64, 0, 62, 0, 64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 	])
 	var bass: PackedInt32Array = PackedInt32Array([
-		48, 0, 55, 0, 48, 0, 52, 0, 55, 0, 50, 0, 48, 0, 55, 0,
-		53, 0, 57, 0, 48, 0, 55, 0, 50, 0, 53, 0, 55, 0, 50, 55,
-		48, 0, 52, 0, 57, 0, 52, 0, 53, 0, 57, 0, 48, 0, 55, 0,
-		50, 0, 53, 0, 55, 0, 50, 0, 48, 0, 55, 0, 48, 0, 55, 0,
+		48, 0, 0, 0, 55, 0, 0, 0, 50, 0, 0, 0, 48, 0, 0, 0,
+		53, 0, 0, 0, 48, 0, 0, 0, 55, 0, 0, 50, 0, 0, 0, 0,
+		48, 0, 0, 0, 57, 0, 0, 0, 53, 0, 0, 0, 50, 0, 0, 0,
+		55, 0, 50, 0, 48, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 	])
-	# Drums: 0=rest, 1=soft kick, 2=soft snare, 3=light hi-hat
 	var drums: PackedInt32Array = PackedInt32Array([
-		1, 3, 2, 3, 1, 3, 2, 3, 1, 3, 2, 3, 1, 3, 2, 3,
-		1, 3, 2, 3, 1, 3, 2, 3, 1, 3, 2, 3, 1, 2, 3, 2,
-		1, 3, 2, 3, 1, 3, 2, 3, 1, 3, 2, 3, 1, 3, 2, 3,
-		1, 3, 2, 3, 1, 3, 2, 3, 1, 3, 2, 3, 1, 0, 2, 3,
+		1, 0, 0, 3, 2, 0, 0, 0, 1, 0, 0, 3, 2, 0, 0, 0,
+		1, 0, 0, 3, 2, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0,
+		1, 0, 0, 3, 2, 0, 0, 0, 1, 0, 0, 3, 2, 0, 0, 0,
+		1, 0, 2, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 	])
-	return _render_chiptune(132.0, 2.0, lead, arp, bass, drums, 0.25, 0.25, 0.30, 0.14, 0.34, 0.10, 1001)
+	return _render_chiptune(124.0, 2.0, lead, arp, bass, drums, 0.25, 0.25, 0.24, 0.07, 0.24, 0.06, 1001)
 
 
 func _build_classic_theme() -> AudioStreamWAV:
-	# Bouncy arcade 8-bit theme in G Major (144 BPM, 64 eighth-note steps ~ 6.67s)
-	# MIDI refs: G4=67 A4=69 B4=71 C5=72 D5=74 E5=76 F#5=78 G5=79 A5=81 | Bass: G2=43 C3=48 D3=50 E3=52
+	# Light bouncy arcade 8-bit theme in G Major (136 BPM, 64 steps, real rests & quiet turnaround)
 	var lead: PackedInt32Array = PackedInt32Array([
-		74, 0, 79, 76, 74, 71, 67, 0, 72, 0, 76, 74, 72, 69, 67, 0,
-		74, 76, 79, 0, 81, 79, 76, 74, 71, 74, 76, 74, 71, 0, 0, 0,
-		79, 0, 76, 79, 81, 0, 79, 76, 74, 76, 74, 72, 71, 0, 67, 0,
-		72, 74, 76, 79, 78, 74, 76, 78, 79, 0, 74, 71, 67, 0, 0, 0,
+		74, 0, 79, 0, 76, 74, 71, 0, 72, 0, 76, 0, 74, 0, 0, 0,
+		74, 0, 79, 0, 81, 0, 76, 0, 71, 0, 0, 0, 0, 0, 0, 0,
+		79, 0, 76, 0, 81, 0, 79, 0, 74, 0, 76, 74, 71, 0, 0, 0,
+		72, 0, 74, 0, 76, 0, 74, 0, 79, 0, 0, 0, 0, 0, 0, 0,
 	])
 	var arp: PackedInt32Array = PackedInt32Array([
-		67, 71, 74, 71, 67, 71, 74, 71, 60, 64, 67, 64, 62, 66, 69, 66,
-		67, 71, 74, 71, 64, 67, 71, 67, 62, 66, 69, 66, 62, 66, 69, 74,
-		64, 67, 71, 67, 60, 64, 67, 64, 67, 71, 74, 71, 64, 67, 71, 67,
-		60, 64, 67, 64, 62, 66, 69, 66, 67, 71, 74, 71, 67, 0, 74, 0,
+		0, 67, 0, 71, 0, 67, 0, 0, 0, 64, 0, 67, 0, 66, 0, 0,
+		0, 67, 0, 71, 0, 67, 0, 0, 0, 62, 0, 66, 0, 0, 0, 0,
+		0, 67, 0, 71, 0, 64, 0, 0, 0, 67, 0, 71, 0, 67, 0, 0,
+		0, 64, 0, 67, 0, 66, 0, 0, 0, 67, 0, 0, 0, 0, 0, 0,
 	])
 	var bass: PackedInt32Array = PackedInt32Array([
-		43, 55, 50, 55, 43, 55, 50, 47, 48, 60, 55, 60, 50, 57, 54, 50,
-		43, 55, 50, 55, 52, 59, 55, 52, 50, 57, 54, 57, 50, 0, 50, 54,
-		52, 59, 55, 59, 48, 60, 55, 60, 43, 55, 50, 55, 52, 59, 55, 52,
-		48, 60, 55, 60, 50, 57, 54, 50, 43, 55, 50, 55, 43, 0, 50, 0,
+		43, 0, 50, 0, 43, 0, 47, 0, 48, 0, 55, 0, 50, 0, 0, 0,
+		43, 0, 50, 0, 52, 0, 55, 0, 50, 0, 54, 0, 50, 0, 0, 0,
+		52, 0, 55, 0, 48, 0, 55, 0, 43, 0, 50, 0, 52, 0, 0, 0,
+		48, 0, 55, 0, 50, 0, 54, 0, 43, 0, 0, 0, 0, 0, 0, 0,
 	])
 	var drums: PackedInt32Array = PackedInt32Array([
-		1, 3, 2, 3, 1, 1, 2, 3, 1, 3, 2, 3, 1, 3, 2, 3,
-		1, 3, 2, 3, 1, 3, 2, 3, 1, 3, 2, 3, 1, 2, 2, 3,
-		1, 3, 2, 3, 1, 1, 2, 3, 1, 3, 2, 3, 1, 3, 2, 3,
-		1, 3, 2, 3, 1, 3, 2, 3, 1, 3, 2, 3, 1, 2, 1, 3,
+		1, 0, 2, 3, 1, 0, 2, 0, 1, 0, 2, 3, 1, 0, 0, 0,
+		1, 0, 2, 3, 1, 0, 2, 0, 1, 0, 0, 0, 0, 0, 0, 0,
+		1, 0, 2, 3, 1, 0, 2, 0, 1, 0, 2, 3, 1, 0, 0, 0,
+		1, 0, 2, 3, 1, 0, 2, 0, 1, 0, 0, 0, 0, 0, 0, 0,
 	])
-	return _render_chiptune(144.0, 2.0, lead, arp, bass, drums, 0.25, 0.50, 0.30, 0.13, 0.34, 0.11, 2002)
+	return _render_chiptune(136.0, 2.0, lead, arp, bass, drums, 0.25, 0.25, 0.23, 0.06, 0.24, 0.06, 2002)
 
 
 func _build_balloon_trip_theme() -> AudioStreamWAV:
-	# Nostalgic floating night theme in D minor / F Major (114 BPM, 64 eighth-note steps ~ 8.42s)
-	# MIDI refs: D5=74 E5=76 F5=77 G5=79 A5=81 Bb5=82 C6=84 | Bass: D3=50 F3=53 G3=55 A3=57 Bb2=46 C3=48
+	# Calm nocturnal floating theme in D minor (108 BPM, 64 steps, spacious rests & quiet ending)
 	var lead: PackedInt32Array = PackedInt32Array([
-		74, 0, 77, 0, 81, 0, 79, 77, 76, 0, 72, 0, 74, 0, 0, 0,
-		77, 0, 81, 0, 84, 0, 81, 79, 77, 0, 76, 0, 74, 0, 0, 0,
-		82, 0, 81, 79, 77, 0, 74, 0, 79, 0, 77, 76, 74, 0, 72, 0,
-		74, 0, 77, 79, 81, 0, 76, 0, 74, 0, 0, 0, 0, 0, 0, 0,
+		74, 0, 0, 77, 0, 81, 0, 0, 76, 0, 0, 72, 0, 0, 0, 0,
+		77, 0, 0, 81, 0, 84, 0, 0, 79, 0, 77, 0, 0, 0, 0, 0,
+		82, 0, 0, 81, 79, 0, 77, 0, 74, 0, 0, 76, 0, 0, 0, 0,
+		74, 0, 77, 0, 76, 0, 74, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 	])
 	var arp: PackedInt32Array = PackedInt32Array([
-		62, 65, 69, 65, 62, 65, 69, 65, 60, 64, 67, 64, 62, 65, 69, 65,
-		65, 69, 72, 69, 65, 69, 72, 69, 60, 64, 67, 64, 62, 65, 69, 65,
-		58, 62, 65, 62, 65, 69, 72, 69, 55, 58, 62, 58, 57, 61, 64, 61,
-		62, 65, 69, 65, 57, 61, 64, 61, 62, 65, 69, 65, 62, 65, 69, 65,
+		0, 0, 65, 0, 0, 69, 0, 0, 0, 0, 64, 0, 0, 65, 0, 0,
+		0, 0, 69, 0, 0, 72, 0, 0, 0, 0, 67, 0, 0, 0, 0, 0,
+		0, 0, 65, 0, 0, 69, 0, 0, 0, 0, 62, 0, 0, 64, 0, 0,
+		0, 0, 65, 0, 0, 64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 	])
 	var bass: PackedInt32Array = PackedInt32Array([
-		50, 0, 0, 57, 50, 0, 57, 0, 48, 0, 0, 55, 50, 0, 57, 0,
-		53, 0, 0, 60, 53, 0, 60, 0, 48, 0, 0, 55, 50, 0, 57, 0,
-		46, 0, 0, 53, 53, 0, 60, 0, 55, 0, 0, 50, 57, 0, 52, 0,
-		50, 0, 0, 57, 57, 0, 52, 0, 50, 0, 0, 57, 50, 0, 0, 0,
+		50, 0, 0, 0, 57, 0, 0, 0, 48, 0, 0, 0, 50, 0, 0, 0,
+		53, 0, 0, 0, 60, 0, 0, 0, 48, 0, 0, 0, 50, 0, 0, 0,
+		46, 0, 0, 0, 53, 0, 0, 0, 55, 0, 0, 0, 57, 0, 0, 0,
+		50, 0, 0, 0, 57, 0, 50, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 	])
 	var drums: PackedInt32Array = PackedInt32Array([
-		1, 0, 3, 0, 0, 0, 3, 0, 1, 0, 3, 0, 0, 0, 3, 0,
-		1, 0, 3, 0, 0, 0, 3, 0, 1, 0, 3, 0, 2, 0, 3, 0,
-		1, 0, 3, 0, 0, 0, 3, 0, 1, 0, 3, 0, 0, 0, 3, 0,
-		1, 0, 3, 0, 2, 0, 3, 0, 1, 0, 3, 0, 0, 0, 3, 0,
+		1, 0, 0, 3, 0, 0, 0, 0, 1, 0, 0, 3, 0, 0, 0, 0,
+		1, 0, 0, 3, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0,
+		1, 0, 0, 3, 0, 0, 0, 0, 1, 0, 0, 3, 0, 0, 0, 0,
+		1, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 	])
-	return _render_chiptune(114.0, 2.0, lead, arp, bass, drums, 0.50, 0.25, 0.26, 0.14, 0.36, 0.06, 3003)
+	return _render_chiptune(108.0, 2.0, lead, arp, bass, drums, 0.50, 0.25, 0.20, 0.06, 0.25, 0.04, 3003)
 
 
 func _build_bonus_stage_theme() -> AudioStreamWAV:
-	# Upbeat festive fast theme in F Major (164 BPM, 64 eighth-note steps ~ 5.85s)
-	# MIDI refs: F5=77 G5=79 A5=81 Bb5=82 C6=84 D6=86 | Bass: F3=53 Bb2=46 C3=48 D3=50 G2=43
+	# Playful bouncy Bonus Stage theme in F Major (152 BPM, 64 steps, crisp staccato + rest pause)
 	var lead: PackedInt32Array = PackedInt32Array([
-		77, 81, 84, 0, 81, 84, 86, 0, 84, 82, 81, 79, 77, 0, 72, 0,
-		79, 82, 84, 0, 82, 81, 79, 77, 76, 79, 84, 79, 77, 0, 0, 0,
-		84, 81, 77, 81, 82, 86, 84, 82, 81, 79, 77, 79, 81, 0, 84, 0,
-		86, 84, 82, 81, 79, 81, 82, 79, 77, 81, 84, 81, 77, 0, 0, 0,
+		77, 0, 81, 0, 84, 0, 81, 0, 82, 0, 79, 0, 77, 0, 0, 0,
+		79, 0, 82, 0, 84, 0, 79, 0, 77, 0, 0, 0, 0, 0, 0, 0,
+		84, 0, 81, 0, 82, 0, 86, 0, 84, 0, 81, 0, 79, 0, 0, 0,
+		81, 0, 79, 0, 77, 0, 84, 0, 77, 0, 0, 0, 0, 0, 0, 0,
 	])
 	var arp: PackedInt32Array = PackedInt32Array([
-		65, 69, 72, 77, 65, 69, 72, 77, 62, 65, 70, 74, 60, 64, 67, 72,
-		67, 70, 74, 70, 60, 64, 67, 72, 60, 64, 67, 72, 65, 69, 72, 69,
-		65, 69, 72, 77, 62, 65, 70, 74, 65, 69, 72, 69, 60, 64, 67, 72,
-		62, 65, 70, 74, 60, 64, 67, 72, 65, 69, 72, 77, 65, 0, 72, 0,
+		0, 65, 0, 72, 0, 69, 0, 0, 0, 65, 0, 70, 0, 67, 0, 0,
+		0, 67, 0, 70, 0, 67, 0, 0, 0, 65, 0, 69, 0, 0, 0, 0,
+		0, 69, 0, 72, 0, 70, 0, 0, 0, 69, 0, 67, 0, 64, 0, 0,
+		0, 69, 0, 67, 0, 65, 0, 0, 0, 65, 0, 0, 0, 0, 0, 0,
 	])
 	var bass: PackedInt32Array = PackedInt32Array([
-		53, 60, 57, 60, 53, 60, 57, 53, 46, 53, 50, 53, 48, 55, 52, 48,
-		43, 50, 46, 50, 48, 55, 52, 55, 48, 55, 52, 48, 53, 60, 57, 53,
-		53, 60, 57, 60, 46, 53, 50, 53, 53, 60, 57, 53, 48, 55, 52, 55,
-		46, 53, 50, 53, 48, 55, 52, 48, 53, 60, 57, 60, 53, 0, 48, 0,
+		53, 0, 60, 0, 53, 0, 57, 0, 46, 0, 53, 0, 48, 0, 0, 0,
+		43, 0, 50, 0, 48, 0, 55, 0, 53, 0, 57, 0, 53, 0, 0, 0,
+		53, 0, 60, 0, 46, 0, 53, 0, 53, 0, 57, 0, 48, 0, 0, 0,
+		46, 0, 48, 0, 53, 0, 48, 0, 53, 0, 0, 0, 0, 0, 0, 0,
 	])
 	var drums: PackedInt32Array = PackedInt32Array([
-		1, 3, 2, 3, 1, 3, 2, 3, 1, 3, 2, 3, 1, 2, 2, 3,
-		1, 3, 2, 3, 1, 3, 2, 3, 1, 3, 2, 3, 1, 3, 2, 3,
-		1, 3, 2, 3, 1, 1, 2, 3, 1, 3, 2, 3, 1, 2, 2, 3,
-		1, 3, 2, 3, 1, 3, 2, 3, 1, 3, 2, 3, 1, 2, 1, 2,
+		1, 0, 2, 3, 1, 0, 2, 0, 1, 0, 2, 3, 1, 0, 0, 0,
+		1, 0, 2, 3, 1, 0, 2, 0, 1, 0, 0, 0, 0, 0, 0, 0,
+		1, 0, 2, 3, 1, 0, 2, 0, 1, 0, 2, 3, 1, 0, 0, 0,
+		1, 0, 2, 3, 1, 0, 2, 0, 1, 0, 0, 0, 0, 0, 0, 0,
 	])
-	return _render_chiptune(164.0, 2.0, lead, arp, bass, drums, 0.25, 0.25, 0.30, 0.14, 0.33, 0.12, 4004)
+	return _render_chiptune(152.0, 2.0, lead, arp, bass, drums, 0.25, 0.25, 0.23, 0.07, 0.24, 0.06, 4004)
 
 
 func _render_chiptune(
@@ -574,10 +573,6 @@ func _render_chiptune(
 		var arp_inc: float = _midi_to_freq(arp_midi) * inv_mix_rate
 		var bass_inc: float = _midi_to_freq(bass_midi) * inv_mix_rate
 
-		# Check if next step is a rest so sustained notes ring softly without abrupt cutoffs
-		var next_lead_rest: bool = (lead_notes[(step_idx + 1) % step_count] == 0)
-		var lead_release_pow: float = 0.65 if next_lead_rest else 1.25
-
 		if drum_type == 1:
 			kick_phase = 0.0
 
@@ -586,39 +581,42 @@ func _render_chiptune(
 			var st: float = float(local_i) * inv_step_samples
 			var mix: float = 0.0
 
-			# Channel 1: Soft-filtered NES Pulse Lead
-			if lead_inc > 0.0:
+			# Channel 1: Soft-plucked NES Pulse Lead (gated ~56% with fast gentle decay)
+			if lead_inc > 0.0 and st < 0.58:
 				lead_phase += lead_inc
 				if lead_phase >= 1.0:
 					lead_phase -= floorf(lead_phase)
 				var raw_lead: float = 1.0 if lead_phase < lead_duty else -1.0
-				lead_lp += (raw_lead - lead_lp) * 0.42
-				var lead_att: float = minf(1.0, st * 22.0)
-				var lead_rel: float = pow(maxf(0.0, 1.0 - st), lead_release_pow)
+				lead_lp += (raw_lead - lead_lp) * 0.26
+				var gate_t: float = st / 0.58
+				var lead_att: float = minf(1.0, st * 26.0)
+				var lead_rel: float = pow(maxf(0.0, 1.0 - gate_t), 1.85)
 				mix += lead_lp * lead_att * lead_rel * lead_gain
 			else:
-				lead_lp *= 0.94
+				lead_lp *= 0.88
 
-			# Channel 2: Low-volume Pulse Arpeggio
-			if arp_inc > 0.0:
+			# Channel 2: Sparse short plucked Arpeggio
+			if arp_inc > 0.0 and st < 0.45:
 				arp_phase += arp_inc
 				if arp_phase >= 1.0:
 					arp_phase -= floorf(arp_phase)
 				var raw_arp: float = 1.0 if arp_phase < arp_duty else -1.0
-				arp_lp += (raw_arp - arp_lp) * 0.32
-				var arp_env: float = minf(1.0, st * 28.0) * pow(maxf(0.0, 1.0 - st), 1.45)
+				arp_lp += (raw_arp - arp_lp) * 0.24
+				var arp_t: float = st / 0.45
+				var arp_env: float = minf(1.0, st * 30.0) * pow(maxf(0.0, 1.0 - arp_t), 1.90)
 				mix += arp_lp * arp_env * arp_gain
 			else:
-				arp_lp *= 0.92
+				arp_lp *= 0.86
 
-			# Channel 3: Warm NES Triangle Bass
-			if bass_inc > 0.0:
+			# Channel 3: Warm rounded NES Triangle Bass (cleanly gated)
+			if bass_inc > 0.0 and st < 0.65:
 				bass_phase += bass_inc
 				if bass_phase >= 1.0:
 					bass_phase -= floorf(bass_phase)
 				var tri: float = 1.0 - 4.0 * absf(bass_phase - 0.5)
-				var bass_att: float = minf(1.0, st * 26.0)
-				var bass_rel: float = 1.0 if st < 0.78 else maxf(0.0, 1.0 - (st - 0.78) / 0.22)
+				var bass_t: float = st / 0.65
+				var bass_att: float = minf(1.0, st * 28.0)
+				var bass_rel: float = pow(maxf(0.0, 1.0 - bass_t), 1.15)
 				mix += tri * bass_att * bass_rel * bass_gain
 
 			# Channel 4: Gentle Soft-Noise Percussion

@@ -8,6 +8,11 @@ extends Node2D
 ## puffed inflate pump animation, and glossy balloons via BalloonVisual2D.
 
 const OUTLINE_COLOR: Color = Color("#141824")
+const IDLE_REDRAW_INTERVAL: float = 0.036
+
+static var _luts_ready: bool = false
+static var _unit_oval_12: PackedVector2Array = PackedVector2Array()
+static var _unit_half_dome_8: PackedVector2Array = PackedVector2Array()
 
 @export_range(1, 3) var tier: int = 1 : set = _set_tier
 
@@ -17,6 +22,7 @@ var facing_dir: float = 1.0
 var anim_time: float = 0.0
 var flap_timer: float = 0.0
 var velocity: Vector2 = Vector2.ZERO
+var _redraw_accum: float = 0.0
 
 
 func _set_tier(value: int) -> void:
@@ -56,10 +62,20 @@ func sync_from(other: EnemyVisual) -> void:
 
 
 func _process(delta: float) -> void:
+	if not visible:
+		return
 	anim_time += delta
 	if flap_timer > 0.0:
 		flap_timer = maxf(0.0, flap_timer - delta)
-	queue_redraw()
+	var is_idle: bool = (state_name == &"LANDED" and velocity.length_squared() <= 25.0)
+	if not is_idle:
+		_redraw_accum = 0.0
+		queue_redraw()
+	else:
+		_redraw_accum += delta
+		if _redraw_accum >= IDLE_REDRAW_INTERVAL:
+			_redraw_accum = 0.0
+			queue_redraw()
 
 
 func _draw() -> void:
@@ -605,18 +621,39 @@ func _draw_spiral_eye(center: Vector2, radius: float, phase: float, ink: Color) 
 	draw_polyline(pts, ink, 1.0, false)
 
 
-static func _build_oval_poly(center: Vector2, rx: float, ry: float, steps: int) -> PackedVector2Array:
+static func _ensure_luts() -> void:
+	if _luts_ready:
+		return
+	_luts_ready = true
+	var o_steps: int = 12
+	_unit_oval_12.resize(o_steps)
+	for i: int in range(o_steps):
+		var a: float = (float(i) / float(o_steps)) * TAU
+		_unit_oval_12[i] = Vector2(cos(a), sin(a))
+	var d_steps: int = 8
+	_unit_half_dome_8.resize(d_steps + 1)
+	for j: int in range(d_steps + 1):
+		var a2: float = PI + (float(j) / float(d_steps)) * PI
+		_unit_half_dome_8[j] = Vector2(cos(a2), sin(a2))
+
+
+static func _build_oval_poly(center: Vector2, rx: float, ry: float, _steps: int) -> PackedVector2Array:
+	_ensure_luts()
+	var count: int = _unit_oval_12.size()
 	var pts: PackedVector2Array = PackedVector2Array()
-	for i: int in range(steps):
-		var a: float = (float(i) / float(steps)) * TAU
-		pts.append(center + Vector2(cos(a) * rx, sin(a) * ry))
+	pts.resize(count)
+	for i: int in range(count):
+		var u: Vector2 = _unit_oval_12[i]
+		pts[i] = Vector2(center.x + u.x * rx, center.y + u.y * ry)
 	return pts
 
 
 static func _build_half_dome(center: Vector2, rx: float, ry: float) -> PackedVector2Array:
+	_ensure_luts()
+	var count: int = _unit_half_dome_8.size()
 	var pts: PackedVector2Array = PackedVector2Array()
-	var steps: int = 12
-	for i: int in range(steps + 1):
-		var a: float = PI + (float(i) / float(steps)) * PI
-		pts.append(center + Vector2(cos(a) * rx, sin(a) * ry))
+	pts.resize(count)
+	for i: int in range(count):
+		var u: Vector2 = _unit_half_dome_8[i]
+		pts[i] = Vector2(center.x + u.x * rx, center.y + u.y * ry)
 	return pts

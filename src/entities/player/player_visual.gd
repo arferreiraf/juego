@@ -9,6 +9,11 @@ extends Node2D
 enum FaceExpression { HAPPY, EFFORT, NERVOUS, VICTORY, PANIC }
 
 const OUTLINE_COLOR: Color = Color("#141824")
+const IDLE_REDRAW_INTERVAL: float = 0.036
+
+static var _luts_ready: bool = false
+static var _unit_helmet_10: PackedVector2Array = PackedVector2Array()
+static var _unit_circle_8: PackedVector2Array = PackedVector2Array()
 
 const P1_BALLOON_COLOR: Color = Color("#FA4757")
 const P1_HELMET_COLOR: Color = Color("#FA4757")
@@ -31,21 +36,33 @@ var is_invulnerable: bool = false
 var velocity: Vector2 = Vector2.ZERO
 var scarf_sway: Vector2 = Vector2(-6.0, 1.5)
 var current_expression: FaceExpression = FaceExpression.HAPPY
+var _redraw_accum: float = 0.0
 
 
 func _set_balloon_count(value: int) -> void:
+	if balloon_count == value:
+		return
 	balloon_count = value
 	update_expression()
+	queue_redraw()
 
 
 func _set_flap_timer(value: float) -> void:
-	flap_timer = maxf(0.0, value)
+	var clamped: float = maxf(0.0, value)
+	if is_equal_approx(flap_timer, clamped):
+		return
+	flap_timer = clamped
 	update_expression()
+	queue_redraw()
 
 
 func _set_victory_timer(value: float) -> void:
-	victory_timer = maxf(0.0, value)
+	var clamped: float = maxf(0.0, value)
+	if is_equal_approx(victory_timer, clamped):
+		return
+	victory_timer = clamped
 	update_expression()
+	queue_redraw()
 
 
 func trigger_flap(duration: float = 0.16) -> void:
@@ -106,6 +123,8 @@ func sync_from(other: PlayerVisual) -> void:
 
 
 func _process(delta: float) -> void:
+	if not visible:
+		return
 	anim_time += delta
 	if flap_timer > 0.0:
 		flap_timer = maxf(0.0, flap_timer - delta)
@@ -113,7 +132,22 @@ func _process(delta: float) -> void:
 		victory_timer = maxf(0.0, victory_timer - delta)
 	_update_scarf_sway(delta)
 	update_expression()
-	queue_redraw()
+
+	var is_idle: bool = (
+		velocity.length_squared() <= 25.0
+		and flap_timer <= 0.0
+		and victory_timer <= 0.0
+		and not is_invulnerable
+		and balloon_count > 0
+	)
+	if not is_idle:
+		_redraw_accum = 0.0
+		queue_redraw()
+	else:
+		_redraw_accum += delta
+		if _redraw_accum >= IDLE_REDRAW_INTERVAL:
+			_redraw_accum = 0.0
+			queue_redraw()
 
 
 func _update_scarf_sway(delta: float) -> void:
@@ -600,33 +634,47 @@ func _draw_player_badge(accent_color: Color, text_color: Color) -> void:
 		draw_line(Vector2(dx, py + 4.2), Vector2(dx + 3.0, py + 4.2), text_color, 1.1)
 
 
+static func _ensure_luts() -> void:
+	if _luts_ready:
+		return
+	_luts_ready = true
+	var h_steps: int = 10
+	_unit_helmet_10.resize(h_steps + 1)
+	for i: int in range(h_steps + 1):
+		var a: float = PI + (float(i) / float(h_steps)) * PI
+		_unit_helmet_10[i] = Vector2(cos(a), sin(a))
+	var c_steps: int = 8
+	_unit_circle_8.resize(c_steps)
+	for j: int in range(c_steps):
+		var a2: float = (float(j) / float(c_steps)) * TAU
+		_unit_circle_8[j] = Vector2(cos(a2), sin(a2))
+
+
 static func _build_rounded_rect_poly(rect: Rect2, corner_r: float) -> PackedVector2Array:
 	var r: float = minf(corner_r, minf(rect.size.x * 0.45, rect.size.y * 0.45))
 	var pts: PackedVector2Array = PackedVector2Array()
-	var corners: Array[Vector2] = [
-		Vector2(rect.end.x - r, rect.position.y + r),
-		Vector2(rect.end.x - r, rect.end.y - r),
-		Vector2(rect.position.x + r, rect.end.y - r),
-		Vector2(rect.position.x + r, rect.position.y + r),
-	]
-	var start_angles: Array[float] = [-PI * 0.5, 0.0, PI * 0.5, PI]
-	for c_idx: int in range(4):
-		var c: Vector2 = corners[c_idx]
-		var a0: float = start_angles[c_idx]
-		for step: int in range(4):
-			var a: float = a0 + (float(step) / 3.0) * (PI * 0.5)
-			pts.append(c + Vector2(cos(a) * r, sin(a) * r))
+	pts.resize(8)
+	pts[0] = Vector2(rect.position.x + r, rect.position.y)
+	pts[1] = Vector2(rect.end.x - r, rect.position.y)
+	pts[2] = Vector2(rect.end.x, rect.position.y + r)
+	pts[3] = Vector2(rect.end.x, rect.end.y - r)
+	pts[4] = Vector2(rect.end.x - r, rect.end.y)
+	pts[5] = Vector2(rect.position.x + r, rect.end.y)
+	pts[6] = Vector2(rect.position.x, rect.end.y - r)
+	pts[7] = Vector2(rect.position.x, rect.position.y + r)
 	return pts
 
 
 static func _build_helmet_dome(center: Vector2, rx: float, ry: float) -> PackedVector2Array:
+	_ensure_luts()
+	var count: int = _unit_helmet_10.size()
 	var pts: PackedVector2Array = PackedVector2Array()
-	var steps: int = 12
-	for i: int in range(steps + 1):
-		var a: float = PI + (float(i) / float(steps)) * PI
-		pts.append(center + Vector2(cos(a) * rx, sin(a) * ry))
-	pts.append(center + Vector2(rx * 0.94, 1.2))
-	pts.append(center + Vector2(-rx * 0.94, 1.2))
+	pts.resize(count + 2)
+	for i: int in range(count):
+		var u: Vector2 = _unit_helmet_10[i]
+		pts[i] = Vector2(center.x + u.x * rx, center.y + u.y * ry)
+	pts[count] = center + Vector2(rx * 0.94, 1.2)
+	pts[count + 1] = center + Vector2(-rx * 0.94, 1.2)
 	return pts
 
 
@@ -635,14 +683,17 @@ static func _build_tilted_ellipse(
 	rx: float,
 	ry: float,
 	tilt_rad: float,
-	steps: int
+	_steps: int
 ) -> PackedVector2Array:
+	_ensure_luts()
+	var count: int = _unit_circle_8.size()
 	var pts: PackedVector2Array = PackedVector2Array()
+	pts.resize(count)
 	var c_t: float = cos(tilt_rad)
 	var s_t: float = sin(tilt_rad)
-	for i: int in range(steps):
-		var a: float = (float(i) / float(steps)) * TAU
-		var lx: float = cos(a) * rx
-		var ly: float = sin(a) * ry
-		pts.append(center + Vector2(lx * c_t - ly * s_t, lx * s_t + ly * c_t))
+	for i: int in range(count):
+		var u: Vector2 = _unit_circle_8[i]
+		var lx: float = u.x * rx
+		var ly: float = u.y * ry
+		pts[i] = Vector2(center.x + lx * c_t - ly * s_t, center.y + lx * s_t + ly * c_t)
 	return pts

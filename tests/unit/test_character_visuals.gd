@@ -286,11 +286,11 @@ func test_scenery_backdrop_coverage_themes_scroll_and_slow_mo() -> void:
 	backdrop.configure_from_level(null)
 	assert_eq(backdrop.get_theme(), &"day")
 
-	# Custom scrolling configuration, slow-mo tint, and wrap guide toggle
+	# Custom scrolling configuration, slow-mo tint, and wrap guide removal verification
 	backdrop.configure_custom(&"storm", Color(0.05, 0.08, 0.16), Color(0.12, 0.24, 0.30), true, false)
 	assert_eq(backdrop.get_theme(), &"storm")
 	assert_true(backdrop.is_scrolling())
-	assert_false(backdrop.are_wrap_guides_visible())
+	assert_false(backdrop.are_wrap_guides_visible(), "Wrap guide lines must never be shown")
 
 	backdrop.set_scroll_offset(425.0)
 	assert_almost_eq(backdrop.get_scroll_offset(), 425.0, 0.001)
@@ -298,17 +298,21 @@ func test_scenery_backdrop_coverage_themes_scroll_and_slow_mo() -> void:
 	backdrop.set_slow_mo_tint(true)
 	assert_true(backdrop.is_slow_mo_tint_active())
 
+	# Even if caller calls set_wrap_guides_visible(true), wrap lines remain removed
 	backdrop.set_wrap_guides_visible(true)
-	assert_true(backdrop.are_wrap_guides_visible(), "Explicit wrap guide setter should enable guides")
+	assert_false(backdrop.are_wrap_guides_visible(), "Wrap guide lines must stay disabled even if setter is called")
 
-	# Advance storm timer past lightning trigger to exercise bolt + flash drawing
-	backdrop._process(4.0)
+	# Static sky/terrain layer must NOT redraw on _process(), while cloud nodes stay mounted
+	assert_gt(backdrop.get_cloud_node_count(), 0, "Backdrop should mount lightweight cloud child nodes")
 	await wait_process_frames(1)
+	var static_draws_before: int = backdrop.get_static_draw_count()
+	for _p: int in range(6):
+		backdrop._process(0.1)
+	await wait_process_frames(1)
+	assert_eq(backdrop.get_static_draw_count(), static_draws_before, "Static sky layer must not redraw during _process()")
 
 	backdrop.set_slow_mo_tint(false)
-	backdrop.set_wrap_guides_visible(false)
 	assert_false(backdrop.is_slow_mo_tint_active())
-	assert_false(backdrop.are_wrap_guides_visible())
 	await wait_process_frames(1)
 
 
