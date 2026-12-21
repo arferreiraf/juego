@@ -10,6 +10,11 @@ signal restart_requested
 signal title_requested
 signal music_toggled(enabled: bool)
 signal sfx_toggled(enabled: bool)
+signal fps_toggled(enabled: bool)
+
+const FPS_UPDATE_INTERVAL_SEC: float = 0.5
+
+static var _show_fps_global: bool = false
 
 @export var allow_input_toggle: bool = true
 
@@ -19,6 +24,9 @@ var _buttons: Array[Button] = []
 var _music_enabled: bool = true
 var _sfx_enabled: bool = true
 var _save_manager: SaveManager = null
+var _fps_layer: CanvasLayer = null
+var _fps_label: Label = null
+var _fps_accum: float = 0.0
 
 @onready var _panel: PanelContainer = $Root/CenterPanel as PanelContainer
 @onready var _title_label: Label = $Root/CenterPanel/Margin/VBox/TitleLabel as Label
@@ -27,6 +35,7 @@ var _save_manager: SaveManager = null
 @onready var _btn_title: Button = $Root/CenterPanel/Margin/VBox/TitleButton as Button
 @onready var _btn_music: Button = $Root/CenterPanel/Margin/VBox/MusicButton as Button
 @onready var _btn_sfx: Button = $Root/CenterPanel/Margin/VBox/SfxButton as Button
+@onready var _btn_fps: Button = $Root/CenterPanel/Margin/VBox/FpsButton as Button
 @onready var _hint_label: Label = $Root/CenterPanel/Margin/VBox/HintLabel as Label
 
 
@@ -37,9 +46,11 @@ func _ready() -> void:
 	_is_paused = false
 
 	_sync_audio_settings_from_save()
+	_ensure_fps_indicator()
+	_sync_fps_indicator()
 
 	# Keep indices 0=RESUME, 1=RESTART, 2=TITLE MENU first for 100% compatibility
-	_buttons = [_btn_resume, _btn_restart, _btn_title, _btn_music, _btn_sfx]
+	_buttons = [_btn_resume, _btn_restart, _btn_title, _btn_music, _btn_sfx, _btn_fps]
 	for i: int in range(_buttons.size()):
 		var idx: int = i
 		var btn: Button = _buttons[i]
@@ -105,9 +116,16 @@ func _apply_retro_styles() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	var is_p_toggle: bool = false
+	var is_f3_toggle: bool = false
 	if event is InputEventKey:
 		var key_ev: InputEventKey = event as InputEventKey
-		is_p_toggle = key_ev.pressed and not key_ev.echo and key_ev.keycode == KEY_P
+		if key_ev.pressed and not key_ev.echo:
+			is_p_toggle = (key_ev.keycode == KEY_P)
+			is_f3_toggle = (key_ev.keycode == KEY_F3)
+	if is_f3_toggle:
+		toggle_fps()
+		get_viewport().set_input_as_handled()
+		return
 	if allow_input_toggle and (event.is_action_pressed("ui_cancel") or is_p_toggle):
 		toggle_pause()
 		get_viewport().set_input_as_handled()
@@ -231,13 +249,82 @@ func _apply_sfx_to_tree(enabled: bool) -> void:
 			node.call("set_sfx_enabled", enabled)
 
 
+func _process(delta: float) -> void:
+	if not _show_fps_global:
+		set_process(false)
+		return
+	_fps_accum += delta
+	if _fps_accum >= FPS_UPDATE_INTERVAL_SEC:
+		_fps_accum = 0.0
+		_refresh_fps_text()
+
+
+static func set_fps_visible(enabled: bool) -> void:
+	_show_fps_global = enabled
+
+
+func toggle_fps() -> bool:
+	_show_fps_global = not _show_fps_global
+	_sync_fps_indicator()
+	_update_button_visuals()
+	fps_toggled.emit(_show_fps_global)
+	return _show_fps_global
+
+
+func is_fps_visible() -> bool:
+	return _show_fps_global
+
+
+func get_fps_button_text() -> String:
+	if _btn_fps != null:
+		return _btn_fps.text
+	return "SHOW FPS: %s" % ("ON" if _show_fps_global else "OFF")
+
+
+func _ensure_fps_indicator() -> void:
+	if _fps_layer != null:
+		return
+	_fps_layer = CanvasLayer.new()
+	_fps_layer.name = "FpsLayer"
+	_fps_layer.layer = 25
+	_fps_layer.process_mode = Node.PROCESS_MODE_ALWAYS
+	_fps_layer.visible = false
+	add_child(_fps_layer)
+
+	_fps_label = Label.new()
+	_fps_label.name = "FpsLabel"
+	_fps_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fps_label.position = Vector2(10.0, 28.0)
+	_fps_label.text = "FPS: 60"
+	_fps_label.add_theme_font_size_override("font_size", 10)
+	_fps_label.add_theme_color_override("font_color", Color("#7CFF5B"))
+	_fps_label.add_theme_color_override("font_outline_color", Color(0.05, 0.07, 0.14))
+	_fps_label.add_theme_constant_override("outline_size", 2)
+	_fps_layer.add_child(_fps_label)
+
+
+func _sync_fps_indicator() -> void:
+	_ensure_fps_indicator()
+	_fps_accum = 0.0
+	if _fps_layer != null:
+		_fps_layer.visible = _show_fps_global
+	set_process(_show_fps_global)
+	if _show_fps_global:
+		_refresh_fps_text()
+
+
+func _refresh_fps_text() -> void:
+	if _fps_label != null:
+		_fps_label.text = "FPS: %d" % int(Engine.get_frames_per_second())
+
+
 func get_selected_index() -> int:
 	return _selected_index
 
 
 func set_selected_index(index: int) -> void:
 	if _buttons.is_empty():
-		_selected_index = clampi(index, 0, 4)
+		_selected_index = clampi(index, 0, 5)
 		return
 	_selected_index = posmod(index, _buttons.size())
 	_update_button_visuals()
@@ -259,6 +346,8 @@ func activate_selected() -> void:
 			toggle_music()
 		4:
 			toggle_sfx()
+		5:
+			toggle_fps()
 
 
 func _update_button_visuals() -> void:
@@ -270,6 +359,7 @@ func _update_button_visuals() -> void:
 		"TITLE MENU",
 		"MUSIC: %s" % ("ON" if _music_enabled else "OFF"),
 		"SFX: %s" % ("ON" if _sfx_enabled else "OFF"),
+		"SHOW FPS: %s" % ("ON" if _show_fps_global else "OFF"),
 	]
 	for i: int in range(_buttons.size()):
 		var btn: Button = _buttons[i]
@@ -293,10 +383,12 @@ func _update_button_visuals() -> void:
 				text_color = Color("#7CFF5B") if _music_enabled else Color(0.72, 0.76, 0.86)
 			elif i == 4:
 				text_color = Color("#7CFF5B") if _sfx_enabled else Color(0.72, 0.76, 0.86)
+			elif i == 5:
+				text_color = Color("#7CFF5B") if _show_fps_global else Color(0.72, 0.76, 0.86)
 			btn.add_theme_color_override("font_color", text_color)
 			btn.add_theme_color_override("font_hover_color", Color("#FFD93D"))
 
-		btn.add_theme_font_size_override("font_size", 12)
+		btn.add_theme_font_size_override("font_size", 11)
 		btn.add_theme_stylebox_override("normal", style)
 		btn.add_theme_stylebox_override("hover", style)
 		btn.add_theme_stylebox_override("pressed", style)

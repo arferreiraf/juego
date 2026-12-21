@@ -2,8 +2,7 @@ class_name LightningSpark
 extends Area2D
 
 ## Bouncing electric orb hazard spawned by StormCloud (Layer 7).
-## Travels at constant speed, ricocheting off arena bounds, water surface,
-## and world platforms while popping 1 player balloon on contact.
+## Uses static pre-drawn child star nodes rotated by GPU transform (0 per-frame redraws).
 
 @export var speed: float = 115.0
 @export var radius: float = 7.0
@@ -22,8 +21,59 @@ var _last_player_hit_frame: int = -1
 var _hit_cooldowns: Dictionary = {}
 var _platform_bounce_cooldowns: Dictionary = {}
 
+var _outer_star: _OuterStarVisual = null
+var _inner_star: _InnerStarVisual = null
+
+
+class _OuterStarVisual:
+	extends Node2D
+
+	var star_radius: float = 7.0
+	var draw_count: int = 0
+
+	func _init() -> void:
+		set_process(false)
+
+	func _draw() -> void:
+		draw_count += 1
+		draw_circle(Vector2.ZERO, star_radius + 4.5, Color(0.24, 0.88, 1.0, 0.26))
+		draw_arc(Vector2.ZERO, star_radius + 2.5, 0.0, TAU, 14, Color(0.35, 0.94, 1.0, 0.72), 1.4)
+
+		var outer_pts: PackedVector2Array = PackedVector2Array()
+		var spike_count: int = 8
+		outer_pts.resize(spike_count * 2)
+		for i: int in range(spike_count * 2):
+			var a: float = float(i) * (PI / float(spike_count))
+			var r: float = (star_radius + 4.8) if (i % 2 == 0) else (star_radius * 0.52)
+			outer_pts[i] = Vector2.from_angle(a) * r
+		draw_colored_polygon(outer_pts, Color(0.30, 0.92, 1.0, 0.90))
+
+
+class _InnerStarVisual:
+	extends Node2D
+
+	var star_radius: float = 7.0
+	var draw_count: int = 0
+
+	func _init() -> void:
+		set_process(false)
+
+	func _draw() -> void:
+		draw_count += 1
+		var inner_pts: PackedVector2Array = PackedVector2Array()
+		var inner_count: int = 6
+		inner_pts.resize(inner_count * 2)
+		for j: int in range(inner_count * 2):
+			var a: float = float(j) * (PI / float(inner_count))
+			var r: float = (star_radius + 1.8) if (j % 2 == 0) else (star_radius * 0.42)
+			inner_pts[j] = Vector2.from_angle(a) * r
+		draw_colored_polygon(inner_pts, Color(1.0, 0.94, 0.34, 0.96))
+		draw_circle(Vector2.ZERO, star_radius * 0.64, Color(1.0, 0.98, 0.65, 1.0))
+		draw_circle(Vector2.ZERO, star_radius * 0.36, Color(1.0, 1.0, 1.0, 1.0))
+
 
 func _init() -> void:
+	set_process(false)
 	collision_layer = 64
 	collision_mask = 3
 	monitoring = true
@@ -31,13 +81,38 @@ func _init() -> void:
 
 
 func _ready() -> void:
+	set_process(false)
 	collision_layer = 64
 	collision_mask = 3
 	_ensure_collision_shape()
+	_ensure_visuals()
 	if not body_entered.is_connected(_on_body_entered):
 		body_entered.connect(_on_body_entered)
 	if velocity.length_squared() < 0.01:
 		launch(Vector2(0.6, 0.8), speed)
+
+
+func _ensure_visuals() -> void:
+	if _outer_star != null:
+		return
+	_outer_star = _OuterStarVisual.new()
+	_outer_star.name = "OuterStar"
+	_outer_star.star_radius = radius
+	add_child(_outer_star)
+
+	_inner_star = _InnerStarVisual.new()
+	_inner_star.name = "InnerStar"
+	_inner_star.star_radius = radius
+	add_child(_inner_star)
+
+
+func get_visual_draw_count() -> int:
+	var total: int = 0
+	if _outer_star != null:
+		total += _outer_star.draw_count
+	if _inner_star != null:
+		total += _inner_star.draw_count
+	return total
 
 
 func _ensure_collision_shape() -> void:
@@ -81,7 +156,13 @@ func _physics_process(delta: float) -> void:
 
 	global_position += velocity * delta
 	_enforce_arena_bounds()
-	queue_redraw()
+
+	if _outer_star != null:
+		_outer_star.rotation = _spin_angle
+		var s: float = 0.94 + 0.12 * (0.5 + 0.5 * sin(_pulse_time * 18.0))
+		_outer_star.scale = Vector2(s, s)
+	if _inner_star != null:
+		_inner_star.rotation = -_spin_angle * 1.35
 
 
 func _tick_cooldowns(table: Dictionary, delta: float) -> void:
@@ -217,34 +298,3 @@ func _compute_world_normal(body: PhysicsBody2D) -> Vector2:
 	if absf(fallback.x) > absf(fallback.y):
 		return Vector2(1.0 if fallback.x >= 0.0 else -1.0, 0.0)
 	return Vector2(0.0, 1.0 if fallback.y >= 0.0 else -1.0)
-
-
-func _draw() -> void:
-	var pulse: float = 0.5 + 0.5 * sin(_pulse_time * 18.0)
-	var halo_r: float = radius + 4.0 + pulse * 2.5
-
-	# Soft electric outer aura
-	draw_circle(Vector2.ZERO, halo_r, Color(0.24, 0.88, 1.0, 0.22 + pulse * 0.12))
-	draw_arc(Vector2.ZERO, radius + 2.5, 0.0, TAU, 20, Color(0.35, 0.94, 1.0, 0.72), 1.4)
-
-	# Rotating jagged outer star spikes (8 points)
-	var outer_pts: PackedVector2Array = PackedVector2Array()
-	var spike_count: int = 8
-	for i: int in range(spike_count * 2):
-		var a: float = _spin_angle + float(i) * (PI / float(spike_count))
-		var r: float = (radius + 4.5 + pulse * 1.5) if (i % 2 == 0) else (radius * 0.52)
-		outer_pts.append(Vector2.from_angle(a) * r)
-	draw_colored_polygon(outer_pts, Color(0.30, 0.92, 1.0, 0.90))
-
-	# Counter-rotating golden-yellow inner jagged spikes (6 points)
-	var inner_pts: PackedVector2Array = PackedVector2Array()
-	var inner_count: int = 6
-	for j: int in range(inner_count * 2):
-		var a: float = -_spin_angle * 1.35 + float(j) * (PI / float(inner_count))
-		var r: float = (radius + 1.8) if (j % 2 == 0) else (radius * 0.42)
-		inner_pts.append(Vector2.from_angle(a) * r)
-	draw_colored_polygon(inner_pts, Color(1.0, 0.94, 0.34, 0.96))
-
-	# Glowing multi-ring core
-	draw_circle(Vector2.ZERO, radius * 0.64, Color(1.0, 0.98, 0.65, 1.0))
-	draw_circle(Vector2.ZERO, radius * 0.36, Color(1.0, 1.0, 1.0, 1.0))

@@ -10,6 +10,7 @@ func _make_temp_save_path(tag: String) -> String:
 
 
 func after_each() -> void:
+	PauseOverlay.set_fps_visible(false)
 	Engine.time_scale = 1.0
 	if get_tree() != null:
 		get_tree().paused = false
@@ -469,4 +470,25 @@ func test_pause_overlay_audio_toggles_persist_and_update_live_audio_nodes() -> v
 	assert_eq(sfx_events.size(), 2)
 	assert_true(sfx_events[1])
 
+	overlay.close_pause()
+
+
+func test_pause_overlay_fps_indicator_toggle_and_idle_process() -> void:
+	var pause_scene: PackedScene = load("res://src/ui/pause_overlay.tscn") as PackedScene
+	var overlay: PauseOverlay = pause_scene.instantiate() as PauseOverlay
+	add_child_autofree(overlay)
+
+	assert_false(overlay.is_fps_visible(), "SHOW FPS should default to OFF")
+	assert_false(overlay.is_processing(), "PauseOverlay must not run _process() when FPS display is OFF")
+	assert_true(overlay.get_fps_button_text().contains("SHOW FPS: OFF"))
+
+	overlay.open_pause()
+	overlay.set_selected_index(5)
+	overlay.activate_selected()
+	assert_true(overlay.is_fps_visible(), "Index 5 should toggle SHOW FPS ON")
+	assert_true(overlay.is_processing(), "PauseOverlay should process at 2 Hz when FPS display is ON")
+	assert_true(overlay.get_fps_button_text().contains("SHOW FPS: ON"))
+
+	assert_false(overlay.toggle_fps(), "toggle_fps should toggle back OFF")
+	assert_false(overlay.is_processing(), "PauseOverlay must stop _process() when FPS display is OFF")
 	overlay.close_pause()

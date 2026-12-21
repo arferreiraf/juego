@@ -39,6 +39,7 @@ func _ready() -> void:
 	_visual.tier = tier
 	_mirror_visual.tier = tier
 	_mirror_visual.visible = false
+	_mirror_visual.set_process(false)
 
 	_hurtbox.max_balloons = 1
 	_hurtbox.popped.connect(_on_balloon_popped)

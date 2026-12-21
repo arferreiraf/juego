@@ -15,6 +15,13 @@ var _current_level_name: String = ""
 var _banner_token: int = 0
 var _touch_mode: bool = false
 var _displayed_lives: int = GameManager.INITIAL_LIVES
+var _last_score: int = -1
+var _last_wave: int = -1
+var _last_lives: int = -1
+var _last_lives_p1: int = -1
+var _last_is_coop: bool = false
+var _last_level_upper: String = ""
+var _lives_draw_count: int = 0
 
 @onready var _root: Control = $Root as Control
 @onready var _score_label: Label = $Root/TopBar/ScoreLabel as Label
@@ -90,8 +97,12 @@ func get_displayed_lives() -> int:
 
 func set_level_name(level_name: String) -> void:
 	_current_level_name = level_name
+	var upper_name: String = level_name.to_upper()
+	if upper_name == _last_level_upper:
+		return
+	_last_level_upper = upper_name
 	if _level_label != null:
-		_level_label.text = level_name.to_upper()
+		_level_label.text = upper_name
 
 
 func get_level_name_text() -> String:
@@ -106,12 +117,17 @@ func get_banner_text() -> String:
 	return ""
 
 
+func get_lives_draw_count() -> int:
+	return _lives_draw_count
+
+
 func refresh_from_manager() -> void:
-	_score_label.text = "SCORE: %06d" % GameManager.score
-	_wave_label.text = "WAVE: %d" % GameManager.current_wave
+	_on_score_changed(GameManager.score, 0)
+	if _wave_label != null and _last_wave != GameManager.current_wave:
+		_last_wave = GameManager.current_wave
+		_wave_label.text = "WAVE: %d" % GameManager.current_wave
 	_update_lives_display(GameManager.lives)
-	if _level_label != null:
-		_level_label.text = _current_level_name.to_upper()
+	set_level_name(_current_level_name)
 	_banner_label.visible = false
 	_sync_hint_visibility()
 
@@ -135,7 +151,19 @@ func _sync_hint_visibility() -> void:
 
 
 func _update_lives_display(new_lives: int) -> void:
-	_displayed_lives = maxi(0, new_lives)
+	var clamped_lives: int = maxi(0, new_lives)
+	var is_coop: bool = GameManager.is_two_player_mode()
+	var p1_lives: int = GameManager.lives_p1
+	if (
+		clamped_lives == _last_lives
+		and is_coop == _last_is_coop
+		and (not is_coop or p1_lives == _last_lives_p1)
+	):
+		return
+	_last_lives = clamped_lives
+	_last_is_coop = is_coop
+	_last_lives_p1 = p1_lives
+	_displayed_lives = clamped_lives
 	if _lives_label != null:
 		_lives_label.text = "LIVES: %d" % _displayed_lives
 	if _lives_icons != null:
@@ -147,6 +175,7 @@ func _update_lives_display(new_lives: int) -> void:
 
 
 func _on_lives_icons_draw() -> void:
+	_lives_draw_count += 1
 	if _lives_icons == null or _displayed_lives <= 0:
 		return
 	var icon_count: int = clampi(_displayed_lives, 0, MAX_VISIBLE_LIFE_ICONS)
@@ -185,6 +214,9 @@ func _canvas_draw_line_icon(from_pos: Vector2, to_pos: Vector2, col: Color, widt
 
 
 func _on_score_changed(new_score: int, _delta_points: int) -> void:
+	if new_score == _last_score:
+		return
+	_last_score = new_score
 	_score_label.text = "SCORE: %06d" % new_score
 
 

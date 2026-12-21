@@ -422,3 +422,67 @@ func test_upgraded_character_art_expressions_tiers_and_water_coverage() -> void:
 	assert_almost_eq(WaterZone.WATER_VISUAL_MAX_X, 1000.0, 0.001)
 
 
+func test_balloon_quantized_character_redraws_and_inactive_mirror() -> void:
+	# 1. Static BalloonVisual2D child must NOT call queue_redraw() during floating movement
+	var pv: PlayerVisual = PlayerVisual.new()
+	add_child_autofree(pv)
+	await wait_process_frames(2)
+
+	var balloons: Array[BalloonVisual2D] = pv.get_balloon_nodes()
+	assert_eq(balloons.size(), 2)
+	var b1: BalloonVisual2D = balloons[0]
+	var b_draws_before: int = b1.get_draw_count()
+	assert_gte(b_draws_before, 1, "BalloonVisual2D should draw once initially")
+
+	for _i: int in range(10):
+		b1.apply_float_transform(Vector2(-6.4, -21.0), float(_i) * 0.05, 0.0, 2.5, 1.0)
+	await wait_process_frames(2)
+	assert_eq(b1.get_draw_count(), b_draws_before, "BalloonVisual2D must not redraw during GPU float transforms")
+
+	# 2. PlayerVisual & EnemyVisual do NOT redraw when discrete pose key is unchanged
+	pv.velocity = Vector2.ZERO
+	pv.flap_timer = 0.0
+	pv.victory_timer = 0.0
+	pv.anim_time = 0.0
+	pv.set_process(false)
+	await wait_process_frames(2)
+	var pv_draws_before: int = pv.get_draw_count()
+	var key_before: int = pv.get_pose_key()
+	pv._process(0.005)
+	await wait_process_frames(2)
+	assert_eq(pv.get_pose_key(), key_before, "Small dt step should keep discrete PlayerVisual pose key")
+	assert_eq(pv.get_draw_count(), pv_draws_before, "PlayerVisual must not redraw when pose key is unchanged")
+
+	var ev: EnemyVisual = EnemyVisual.new()
+	ev.tier = 2
+	ev.state_name = &"LANDED"
+	add_child_autofree(ev)
+	ev.set_process(false)
+	await wait_process_frames(2)
+	var ev_draws_before: int = ev.get_draw_count()
+	var ev_key_before: int = ev.get_pose_key()
+	for _j: int in range(6):
+		ev._process(0.02)
+	await wait_process_frames(2)
+	assert_eq(ev.get_pose_key(), ev_key_before, "LANDED EnemyVisual pose key stays constant")
+	assert_eq(ev.get_draw_count(), ev_draws_before, "EnemyVisual must not redraw when pose key is unchanged")
+
+	# 3. MirrorVisual stays hidden, non-processing, and never redraws in arena center
+	var player_scene: PackedScene = load("res://src/entities/player/player.tscn") as PackedScene
+	var player: Player = player_scene.instantiate() as Player
+	add_child_autofree(player)
+	player.set_physics_process(false)
+	player.reset_for_spawn(Vector2(320.0, 180.0), false)
+	var mirror: PlayerVisual = player.get_node("MirrorVisual") as PlayerVisual
+	var wrap: ScreenWrap2D = player.get_node("ScreenWrap2D") as ScreenWrap2D
+	var visual: PlayerVisual = player.get_node("Visual") as PlayerVisual
+	wrap.update_wrap(player, visual, mirror)
+	await wait_process_frames(2)
+	var mirror_draws_before: int = mirror.get_draw_count()
+	assert_false(mirror.visible, "MirrorVisual must stay hidden in arena center")
+	assert_false(mirror.is_processing(), "MirrorVisual must not run _process() in arena center")
+	await wait_process_frames(3)
+	assert_eq(mirror.get_draw_count(), mirror_draws_before, "Hidden MirrorVisual must not redraw")
+
+
+

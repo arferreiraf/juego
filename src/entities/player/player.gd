@@ -84,6 +84,7 @@ func _ready() -> void:
 	_visual.player_index = player_index
 	_mirror_visual.player_index = player_index
 	_mirror_visual.visible = false
+	_mirror_visual.set_process(false)
 	_apply_friendly_fire_mask()
 
 	_hurtbox.max_balloons = 2

@@ -252,3 +252,28 @@ func test_water_zone_static_surface_zero_idle_redraws() -> void:
 	await wait_physics_frames(12)
 	await wait_process_frames(2)
 	assert_eq(water.get_static_water_draw_count(), draws_before, "Static water surface must not redraw during IDLE")
+
+
+func test_storm_cloud_and_spark_zero_per_frame_redraws() -> void:
+	var cloud_scene: PackedScene = load("res://src/entities/hazards/storm_cloud.tscn") as PackedScene
+	var spark_scene: PackedScene = load("res://src/entities/hazards/lightning_spark.tscn") as PackedScene
+
+	var cloud: StormCloud = cloud_scene.instantiate() as StormCloud
+	cloud.spawn_interval_sec = 99.0
+	add_child_autofree(cloud)
+
+	var spark: LightningSpark = spark_scene.instantiate() as LightningSpark
+	spark.global_position = Vector2(300.0, 180.0)
+	add_child_autofree(spark)
+	spark.launch(Vector2(1.0, 0.3), 90.0)
+
+	await wait_process_frames(2)
+	var cloud_draws: int = cloud.get_visual_draw_count()
+	var spark_draws: int = spark.get_visual_draw_count()
+	assert_gte(cloud_draws, 1, "StormCloud should draw static layers once")
+	assert_gte(spark_draws, 2, "LightningSpark should draw static star layers once")
+
+	await wait_physics_frames(12)
+	await wait_process_frames(2)
+	assert_eq(cloud.get_visual_draw_count(), cloud_draws, "StormCloud must not redraw per frame")
+	assert_eq(spark.get_visual_draw_count(), spark_draws, "LightningSpark must not redraw per frame")

@@ -38,6 +38,7 @@ func update_wrap(body: Node2D, visual_node: Node2D = null, mirror_node: Node2D =
 	is_mirror_active = not is_zero_approx(mirror_offset_x)
 
 	if mirror_node != null:
+		mirror_node.set_process(false)
 		mirror_node.visible = is_mirror_active
 		if is_mirror_active:
 			var base_pos: Vector2 = visual_node.position if visual_node != null else Vector2.ZERO

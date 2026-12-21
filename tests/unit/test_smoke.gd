@@ -13,6 +13,7 @@ func test_viewport_and_input_map() -> void:
 	var height: int = int(ProjectSettings.get_setting("display/window/size/viewport_height"))
 	assert_eq(width, 640, "Viewport width must be 640")
 	assert_eq(height, 360, "Viewport height must be 360")
+	assert_false(bool(ProjectSettings.get_setting("display/window/dpi/allow_hidpi.web", true)), "Web HiDPI must be disabled to prevent WebGL overfill")
 	for action_name: String in ["p1_left", "p1_right", "p1_flap", "p2_left", "p2_right", "p2_flap", "restart_game"]:
 		assert_true(InputMap.has_action(action_name), "InputMap should have action: " + action_name)
 
