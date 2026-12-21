@@ -363,3 +363,110 @@ func test_game_over_overlay_display_and_actions() -> void:
 	assert_false(get_tree().paused)
 	assert_almost_eq(Engine.time_scale, 1.0, 0.001)
 	assert_eq(title_count[0], 1)
+
+
+func test_save_manager_audio_settings_persistence_and_backward_compat() -> void:
+	# 1. Defaults & persistence for music_enabled and sfx_enabled
+	var temp_path: String = _make_temp_save_path("audio_settings")
+	var mgr: SaveManager = SaveManager.new(temp_path)
+	assert_true(mgr.get_music_enabled(), "music_enabled should default to true")
+	assert_true(mgr.get_sfx_enabled(), "sfx_enabled should default to true")
+
+	mgr.set_music_enabled(false)
+	mgr.set_sfx_enabled(false)
+	assert_false(mgr.get_music_enabled())
+	assert_false(mgr.get_sfx_enabled())
+
+	var reloaded: SaveManager = SaveManager.new(temp_path)
+	assert_false(reloaded.get_music_enabled(), "music_enabled=false must persist across reload")
+	assert_false(reloaded.get_sfx_enabled(), "sfx_enabled=false must persist across reload")
+
+	reloaded.set_music_enabled(true)
+	reloaded.set_sfx_enabled(true)
+	var reloaded_on: SaveManager = SaveManager.new(temp_path)
+	assert_true(reloaded_on.get_music_enabled(), "music_enabled=true must persist across reload")
+	assert_true(reloaded_on.get_sfx_enabled(), "sfx_enabled=true must persist across reload")
+
+	# 2. Backward compatibility with legacy JSON lacking audio keys
+	var legacy_path: String = _make_temp_save_path("legacy_audio")
+	var f: FileAccess = FileAccess.open(legacy_path, FileAccess.WRITE)
+	assert_not_null(f)
+	f.store_string("{\"high_scores\":{\"classic_1p\":7777,\"classic_2p\":2222,\"balloon_trip\":3333},\"friendly_fire_pop\":false}")
+	f.close()
+
+	var legacy_mgr: SaveManager = SaveManager.new(legacy_path)
+	assert_eq(legacy_mgr.get_high_score("classic_1p"), 7777)
+	assert_false(legacy_mgr.get_friendly_fire_pop())
+	assert_true(legacy_mgr.get_music_enabled(), "Legacy JSON without music_enabled must default to true")
+	assert_true(legacy_mgr.get_sfx_enabled(), "Legacy JSON without sfx_enabled must default to true")
+
+
+func test_pause_overlay_audio_toggles_persist_and_update_live_audio_nodes() -> void:
+	var temp_path: String = _make_temp_save_path("pause_audio")
+	var mgr: SaveManager = SaveManager.new(temp_path)
+
+	var bgm: BgmSequencer = BgmSequencer.new()
+	add_child_autofree(bgm)
+	bgm.set_music_enabled(true)
+	bgm.play_theme(BgmSequencer.THEME_CLASSIC)
+
+	var sfx: SFXSynthesizer = SFXSynthesizer.new()
+	add_child_autofree(sfx)
+	sfx.set_sfx_enabled(true)
+
+	var pause_scene: PackedScene = load("res://src/ui/pause_overlay.tscn") as PackedScene
+	var overlay: PauseOverlay = pause_scene.instantiate() as PauseOverlay
+	overlay.set_save_manager(mgr)
+	add_child_autofree(overlay)
+
+	var music_events: Array[bool] = []
+	var sfx_events: Array[bool] = []
+	overlay.music_toggled.connect(func(enabled: bool) -> void: music_events.append(enabled))
+	overlay.sfx_toggled.connect(func(enabled: bool) -> void: sfx_events.append(enabled))
+
+	overlay.open_pause()
+	assert_true(overlay.is_paused())
+	assert_eq(overlay.get_selected_index(), 0)
+	assert_true(overlay.get_music_button_text().contains("MUSIC: ON"))
+	assert_true(overlay.get_sfx_button_text().contains("SFX: ON"))
+
+	# Index 3 = MUSIC toggle
+	overlay.set_selected_index(3)
+	overlay.activate_selected()
+	assert_true(overlay.is_paused(), "Toggling MUSIC must keep PauseOverlay open")
+	assert_false(overlay.is_music_enabled())
+	assert_true(overlay.get_music_button_text().contains("MUSIC: OFF"))
+	assert_false(mgr.get_music_enabled(), "PauseOverlay must persist music_enabled=false")
+	assert_false(bgm.is_music_enabled(), "PauseOverlay must immediately mute live BgmSequencer")
+	assert_eq(music_events.size(), 1)
+	assert_false(music_events[0])
+
+	# Index 4 = SFX toggle
+	overlay.set_selected_index(4)
+	overlay.activate_selected()
+	assert_true(overlay.is_paused(), "Toggling SFX must keep PauseOverlay open")
+	assert_false(overlay.is_sfx_enabled())
+	assert_true(overlay.get_sfx_button_text().contains("SFX: OFF"))
+	assert_false(mgr.get_sfx_enabled(), "PauseOverlay must persist sfx_enabled=false")
+	assert_false(sfx.is_sfx_enabled(), "PauseOverlay must immediately mute live SFXSynthesizer")
+	assert_eq(sfx_events.size(), 1)
+	assert_false(sfx_events[0])
+
+	# Verify persistence on disk
+	var check_mgr: SaveManager = SaveManager.new(temp_path)
+	assert_false(check_mgr.get_music_enabled())
+	assert_false(check_mgr.get_sfx_enabled())
+
+	# Helper methods toggle back ON
+	assert_true(overlay.toggle_music())
+	assert_true(overlay.toggle_sfx())
+	assert_true(bgm.is_music_enabled())
+	assert_true(sfx.is_sfx_enabled())
+	assert_true(overlay.get_music_button_text().contains("MUSIC: ON"))
+	assert_true(overlay.get_sfx_button_text().contains("SFX: ON"))
+	assert_eq(music_events.size(), 2)
+	assert_true(music_events[1])
+	assert_eq(sfx_events.size(), 2)
+	assert_true(sfx_events[1])
+
+	overlay.close_pause()

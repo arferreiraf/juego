@@ -1,7 +1,7 @@
 class_name SaveManager
 extends RefCounted
 
-## Local JSON persistence for per-mode high scores and 2P friendly-fire pop setting.
+## Local JSON persistence for per-mode high scores, 2P friendly-fire pop, and audio settings.
 
 const DEFAULT_SAVE_PATH: String = "user://balloon_fight_scores.json"
 const DEFAULT_MODE_KEYS: Array[String] = ["classic_1p", "classic_2p", "balloon_trip"]
@@ -27,6 +27,8 @@ func _create_default_data() -> Dictionary:
 			"balloon_trip": 0,
 		},
 		"friendly_fire_pop": true,
+		"music_enabled": true,
+		"sfx_enabled": true,
 	}
 
 
@@ -64,6 +66,10 @@ func load_data() -> Dictionary:
 							target_scores[key_str] = maxi(0, int(parsed_scores[key_var]))
 				if parsed.has("friendly_fire_pop"):
 					merged["friendly_fire_pop"] = bool(parsed["friendly_fire_pop"])
+				if parsed.has("music_enabled"):
+					merged["music_enabled"] = bool(parsed["music_enabled"])
+				if parsed.has("sfx_enabled"):
+					merged["sfx_enabled"] = bool(parsed["sfx_enabled"])
 	_data = merged
 	return _data.duplicate(true)
 
@@ -105,4 +111,22 @@ func get_friendly_fire_pop() -> bool:
 
 func set_friendly_fire_pop(enabled: bool) -> void:
 	_data["friendly_fire_pop"] = enabled
+	save_data()
+
+
+func get_music_enabled() -> bool:
+	return bool(_data.get("music_enabled", true))
+
+
+func set_music_enabled(enabled: bool) -> void:
+	_data["music_enabled"] = enabled
+	save_data()
+
+
+func get_sfx_enabled() -> bool:
+	return bool(_data.get("sfx_enabled", true))
+
+
+func set_sfx_enabled(enabled: bool) -> void:
+	_data["sfx_enabled"] = enabled
 	save_data()

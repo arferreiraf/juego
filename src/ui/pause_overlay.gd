@@ -2,23 +2,31 @@ class_name PauseOverlay
 extends CanvasLayer
 
 ## Pausable retro overlay (layer 20, PROCESS_MODE_ALWAYS) that freezes the tree
-## on pause and guarantees get_tree().paused = false & Engine.time_scale = 1.0 on exit.
+## on pause, exposes persisted Music/SFX toggles, and guarantees
+## get_tree().paused = false & Engine.time_scale = 1.0 on exit.
 
 signal resumed
 signal restart_requested
 signal title_requested
+signal music_toggled(enabled: bool)
+signal sfx_toggled(enabled: bool)
 
 @export var allow_input_toggle: bool = true
 
 var _is_paused: bool = false
 var _selected_index: int = 0
 var _buttons: Array[Button] = []
+var _music_enabled: bool = true
+var _sfx_enabled: bool = true
+var _save_manager: SaveManager = null
 
 @onready var _panel: PanelContainer = $Root/CenterPanel as PanelContainer
 @onready var _title_label: Label = $Root/CenterPanel/Margin/VBox/TitleLabel as Label
 @onready var _btn_resume: Button = $Root/CenterPanel/Margin/VBox/ResumeButton as Button
 @onready var _btn_restart: Button = $Root/CenterPanel/Margin/VBox/RestartButton as Button
 @onready var _btn_title: Button = $Root/CenterPanel/Margin/VBox/TitleButton as Button
+@onready var _btn_music: Button = $Root/CenterPanel/Margin/VBox/MusicButton as Button
+@onready var _btn_sfx: Button = $Root/CenterPanel/Margin/VBox/SfxButton as Button
 @onready var _hint_label: Label = $Root/CenterPanel/Margin/VBox/HintLabel as Label
 
 
@@ -28,7 +36,10 @@ func _ready() -> void:
 	visible = false
 	_is_paused = false
 
-	_buttons = [_btn_resume, _btn_restart, _btn_title]
+	_sync_audio_settings_from_save()
+
+	# Keep indices 0=RESUME, 1=RESTART, 2=TITLE MENU first for 100% compatibility
+	_buttons = [_btn_resume, _btn_restart, _btn_title, _btn_music, _btn_sfx]
 	for i: int in range(_buttons.size()):
 		var idx: int = i
 		var btn: Button = _buttons[i]
@@ -45,6 +56,28 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	_restore_runtime_state()
+
+
+func set_save_manager(manager: SaveManager) -> void:
+	_save_manager = manager
+	_sync_audio_settings_from_save()
+	if is_node_ready():
+		_update_button_visuals()
+
+
+func _get_save_manager() -> SaveManager:
+	if _save_manager != null:
+		return _save_manager
+	if GameManager != null and GameManager.save_manager != null:
+		return GameManager.save_manager
+	return null
+
+
+func _sync_audio_settings_from_save() -> void:
+	var mgr: SaveManager = _get_save_manager()
+	if mgr != null:
+		_music_enabled = mgr.get_music_enabled()
+		_sfx_enabled = mgr.get_sfx_enabled()
 
 
 func _restore_runtime_state() -> void:
@@ -98,6 +131,7 @@ func open_pause() -> void:
 	_is_paused = true
 	visible = true
 	_selected_index = 0
+	_sync_audio_settings_from_save()
 	if is_inside_tree() and get_tree() != null:
 		get_tree().paused = true
 	_update_button_visuals()
@@ -137,13 +171,73 @@ func request_title_menu() -> void:
 	title_requested.emit()
 
 
+func toggle_music() -> bool:
+	_music_enabled = not _music_enabled
+	var mgr: SaveManager = _get_save_manager()
+	if mgr != null:
+		mgr.set_music_enabled(_music_enabled)
+	_apply_music_to_tree(_music_enabled)
+	_update_button_visuals()
+	music_toggled.emit(_music_enabled)
+	return _music_enabled
+
+
+func toggle_sfx() -> bool:
+	_sfx_enabled = not _sfx_enabled
+	var mgr: SaveManager = _get_save_manager()
+	if mgr != null:
+		mgr.set_sfx_enabled(_sfx_enabled)
+	_apply_sfx_to_tree(_sfx_enabled)
+	_update_button_visuals()
+	sfx_toggled.emit(_sfx_enabled)
+	return _sfx_enabled
+
+
+func is_music_enabled() -> bool:
+	return _music_enabled
+
+
+func is_sfx_enabled() -> bool:
+	return _sfx_enabled
+
+
+func get_music_button_text() -> String:
+	if _btn_music != null:
+		return _btn_music.text
+	return "MUSIC: %s" % ("ON" if _music_enabled else "OFF")
+
+
+func get_sfx_button_text() -> String:
+	if _btn_sfx != null:
+		return _btn_sfx.text
+	return "SFX: %s" % ("ON" if _sfx_enabled else "OFF")
+
+
+func _apply_music_to_tree(enabled: bool) -> void:
+	if not is_inside_tree() or get_tree() == null:
+		return
+	var nodes: Array[Node] = get_tree().get_nodes_in_group("bgm_sequencer")
+	for node: Node in nodes:
+		if node != null and node.has_method("set_music_enabled"):
+			node.call("set_music_enabled", enabled)
+
+
+func _apply_sfx_to_tree(enabled: bool) -> void:
+	if not is_inside_tree() or get_tree() == null:
+		return
+	var nodes: Array[Node] = get_tree().get_nodes_in_group("sfx_synthesizer")
+	for node: Node in nodes:
+		if node != null and node.has_method("set_sfx_enabled"):
+			node.call("set_sfx_enabled", enabled)
+
+
 func get_selected_index() -> int:
 	return _selected_index
 
 
 func set_selected_index(index: int) -> void:
 	if _buttons.is_empty():
-		_selected_index = clampi(index, 0, 2)
+		_selected_index = clampi(index, 0, 4)
 		return
 	_selected_index = posmod(index, _buttons.size())
 	_update_button_visuals()
@@ -161,10 +255,22 @@ func activate_selected() -> void:
 			request_restart()
 		2:
 			request_title_menu()
+		3:
+			toggle_music()
+		4:
+			toggle_sfx()
 
 
 func _update_button_visuals() -> void:
-	var labels: Array[String] = ["RESUME", "RESTART", "TITLE MENU"]
+	if _buttons.is_empty():
+		return
+	var labels: Array[String] = [
+		"RESUME",
+		"RESTART",
+		"TITLE MENU",
+		"MUSIC: %s" % ("ON" if _music_enabled else "OFF"),
+		"SFX: %s" % ("ON" if _sfx_enabled else "OFF"),
+	]
 	for i: int in range(_buttons.size()):
 		var btn: Button = _buttons[i]
 		var is_sel: bool = (i == _selected_index)
@@ -182,10 +288,15 @@ func _update_button_visuals() -> void:
 			style.bg_color = Color(0.08, 0.12, 0.26, 0.88)
 			style.border_color = Color(0.24, 0.38, 0.60, 0.72)
 			style.set_border_width_all(1)
-			btn.add_theme_color_override("font_color", Color(0.92, 0.96, 1.0))
+			var text_color: Color = Color(0.92, 0.96, 1.0)
+			if i == 3:
+				text_color = Color("#7CFF5B") if _music_enabled else Color(0.72, 0.76, 0.86)
+			elif i == 4:
+				text_color = Color("#7CFF5B") if _sfx_enabled else Color(0.72, 0.76, 0.86)
+			btn.add_theme_color_override("font_color", text_color)
 			btn.add_theme_color_override("font_hover_color", Color("#FFD93D"))
 
-		btn.add_theme_font_size_override("font_size", 13)
+		btn.add_theme_font_size_override("font_size", 12)
 		btn.add_theme_stylebox_override("normal", style)
 		btn.add_theme_stylebox_override("hover", style)
 		btn.add_theme_stylebox_override("pressed", style)

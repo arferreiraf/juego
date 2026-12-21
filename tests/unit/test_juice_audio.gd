@@ -207,3 +207,221 @@ func test_vfx_properties_player_died_and_giant_fish_sfx() -> void:
 
 	EventBus.game_over.emit(2500)
 	assert_eq(sfx.get_last_played_sfx(), &"defeat", "game_over should play defeat SFX")
+
+
+func test_bgm_sequencer_synthesizes_all_four_looping_tracks() -> void:
+	var bgm: BgmSequencer = BgmSequencer.new()
+	add_child_autofree(bgm)
+
+	assert_eq(bgm.process_mode, Node.PROCESS_MODE_ALWAYS, "BgmSequencer must run with PROCESS_MODE_ALWAYS")
+	assert_true(bgm.is_in_group("bgm_sequencer"), "BgmSequencer must register in bgm_sequencer group")
+
+	var themes: Array[StringName] = bgm.get_available_themes()
+	assert_eq(themes.size(), 4, "BgmSequencer must expose all 4 chiptune themes")
+	assert_true(themes.has(BgmSequencer.THEME_TITLE))
+	assert_true(themes.has(BgmSequencer.THEME_CLASSIC))
+	assert_true(themes.has(BgmSequencer.THEME_BALLOON_TRIP))
+	assert_true(themes.has(BgmSequencer.THEME_BONUS_STAGE))
+
+	for theme: StringName in themes:
+		var stream: AudioStreamWAV = bgm.get_track_stream(theme)
+		assert_not_null(stream, "Track stream should exist for %s" % String(theme))
+		assert_eq(stream.mix_rate, BgmSequencer.MIX_RATE)
+		assert_eq(stream.format, AudioStreamWAV.FORMAT_16_BITS)
+		assert_false(stream.stereo, "BGM stream should be mono for %s" % String(theme))
+		assert_eq(stream.loop_mode, AudioStreamWAV.LOOP_FORWARD, "BGM stream should loop forward for %s" % String(theme))
+		assert_eq(stream.loop_begin, 0)
+		assert_gt(stream.data.size(), 0, "BGM PCM data should be non-empty for %s" % String(theme))
+		assert_eq(stream.loop_end, stream.data.size() / 2, "loop_end should match sample count for %s" % String(theme))
+		assert_gt(stream.get_length(), 1.0, "BGM duration should be > 1.0s for %s" % String(theme))
+
+		# Verify audio actually contains non-zero waveform energy
+		var peak: int = 0
+		var sample_step: int = maxi(1, (stream.data.size() / 2) / 512)
+		var total_samples: int = stream.data.size() / 2
+		for idx: int in range(0, total_samples, sample_step):
+			var s_val: int = absi(stream.data.decode_s16(idx * 2))
+			if s_val > peak:
+				peak = s_val
+		assert_gt(peak, 500, "Track %s should contain audible synthesized waveform" % String(theme))
+
+	assert_null(bgm.get_track_stream(&"unknown_theme"))
+	assert_false(bgm.play_theme(&"unknown_theme"))
+
+
+func test_bgm_sequencer_theme_switching_tension_ducking_and_mute() -> void:
+	var bgm: BgmSequencer = BgmSequencer.new()
+	add_child_autofree(bgm)
+	bgm.set_music_enabled(true)
+
+	assert_true(bgm.play_theme(BgmSequencer.THEME_TITLE))
+	assert_eq(bgm.get_current_theme(), BgmSequencer.THEME_TITLE)
+	assert_false(bgm.is_tension_mode())
+	assert_almost_eq(bgm.get_effective_volume_db(), BgmSequencer.BASE_VOLUME_DB, 0.01)
+
+	# Tension mode toggles and clears on theme change
+	bgm.set_tension_mode(true)
+	assert_true(bgm.is_tension_mode())
+	assert_true(bgm.play_theme(BgmSequencer.THEME_CLASSIC))
+	assert_eq(bgm.get_current_theme(), BgmSequencer.THEME_CLASSIC)
+	assert_false(bgm.is_tension_mode(), "Switching themes should clear tension mode")
+
+	# Ducking lowers volume and recovers cleanly over time
+	bgm.duck(0.6, -6.0)
+	assert_true(bgm.is_ducking())
+	assert_almost_eq(bgm.get_effective_volume_db(), BgmSequencer.BASE_VOLUME_DB - 6.0, 0.05)
+
+	for _i: int in range(8):
+		bgm._process(0.1)
+
+	assert_false(bgm.is_ducking(), "Ducking should finish cleanly after duration")
+	assert_almost_eq(bgm.get_effective_volume_db(), BgmSequencer.BASE_VOLUME_DB, 0.05)
+
+	# Mute toggle and gesture notification
+	bgm.set_music_enabled(false)
+	assert_false(bgm.is_music_enabled())
+	assert_lt(bgm.get_effective_volume_db(), -50.0)
+	bgm.set_music_enabled(true)
+	assert_true(bgm.is_music_enabled())
+	assert_almost_eq(bgm.get_effective_volume_db(), BgmSequencer.BASE_VOLUME_DB, 0.05)
+	bgm.notify_user_gesture()
+
+	bgm.stop_music()
+	assert_eq(bgm.get_current_theme(), &"")
+
+
+func test_bgm_sequencer_event_bus_auto_duck_tension_and_clean_disconnect() -> void:
+	var bgm: BgmSequencer = BgmSequencer.new()
+	add_child(bgm)
+	bgm.set_music_enabled(true)
+	bgm.play_theme(BgmSequencer.THEME_CLASSIC)
+
+	var player_scene: PackedScene = load("res://src/entities/player/player.tscn") as PackedScene
+	var player: Player = player_scene.instantiate() as Player
+	add_child_autofree(player)
+	player.set_physics_process(false)
+
+	var dummy: Node2D = Node2D.new()
+	add_child_autofree(dummy)
+
+	# Player dropping to 1 balloon activates tension mode
+	EventBus.balloon_popped.emit(player, dummy, 1)
+	assert_true(bgm.is_tension_mode(), "Player dropping to 1 balloon should activate BGM tension mode")
+
+	# wave_cleared clears tension and auto-ducks
+	EventBus.wave_cleared.emit(1)
+	assert_false(bgm.is_tension_mode(), "wave_cleared should clear BGM tension mode")
+	assert_true(bgm.is_ducking(), "wave_cleared should auto-duck BGM")
+
+	for _i: int in range(10):
+		bgm._process(0.1)
+	assert_false(bgm.is_ducking())
+
+	# lightning_spark_spawned activates tension and ducks
+	EventBus.lightning_spark_spawned.emit(dummy, Vector2(320.0, 80.0))
+	assert_true(bgm.is_tension_mode(), "lightning_spark_spawned should activate tension mode")
+	assert_true(bgm.is_ducking(), "lightning_spark_spawned should auto-duck BGM")
+
+	for _j: int in range(8):
+		bgm._process(0.1)
+	assert_false(bgm.is_ducking())
+
+	# fish_attack_started ducks
+	EventBus.fish_attack_started.emit(player, Vector2(320.0, 336.0))
+	assert_true(bgm.is_ducking(), "fish_attack_started should auto-duck BGM")
+	for _k: int in range(8):
+		bgm._process(0.1)
+
+	# bonus_stage_finished clears tension and ducks
+	EventBus.bonus_stage_finished.emit(5000, true)
+	assert_false(bgm.is_tension_mode())
+	assert_true(bgm.is_ducking())
+
+	# Clean disconnect on removal
+	remove_child(bgm)
+	bgm.free()
+
+	EventBus.balloon_popped.emit(player, dummy, 1)
+	EventBus.wave_cleared.emit(2)
+	EventBus.player_died.emit(player, "water")
+	EventBus.game_over.emit(1000)
+	EventBus.fish_attack_started.emit(player, Vector2.ZERO)
+	EventBus.lightning_spark_spawned.emit(dummy, Vector2.ZERO)
+	EventBus.bonus_stage_finished.emit(1000, false)
+	assert_true(true, "Emitting EventBus signals after BgmSequencer removal produced no errors")
+
+
+func test_sfx_dramatic_accents_combo_pitch_escalation_and_mute_toggle() -> void:
+	var sfx: SFXSynthesizer = SFXSynthesizer.new()
+	add_child_autofree(sfx)
+	sfx.set_sfx_enabled(true)
+
+	assert_true(sfx.is_in_group("sfx_synthesizer"), "SFXSynthesizer must register in sfx_synthesizer group")
+	assert_eq(sfx.get_available_sound_names().size(), 10, "Original 10 sound names preserved in get_available_sound_names()")
+	assert_eq(sfx.get_all_sound_names().size(), 14, "All 14 sound names exposed via get_all_sound_names()")
+
+	var new_accents: Array[StringName] = [
+		SFXSynthesizer.SOUND_WAVE_START,
+		SFXSynthesizer.SOUND_LAST_BALLOON,
+		SFXSynthesizer.SOUND_FISH_TELEGRAPH,
+		SFXSynthesizer.SOUND_GAME_OVER,
+	]
+	for accent: StringName in new_accents:
+		var stream: AudioStreamWAV = sfx.get_stream(accent)
+		assert_not_null(stream, "Dramatic accent stream should exist for %s" % String(accent))
+		assert_eq(stream.mix_rate, SFXSynthesizer.MIX_RATE)
+		assert_eq(stream.format, AudioStreamWAV.FORMAT_16_BITS)
+		assert_false(stream.stereo)
+		assert_gt(stream.data.size(), 0)
+		assert_true(sfx.play_sfx(accent))
+		assert_eq(sfx.get_last_played_sfx(), accent)
+
+	# Combo pitch escalation on SOUND_POP
+	sfx.reset_pop_combo()
+	assert_true(sfx.play_sfx(SFXSynthesizer.SOUND_POP))
+	assert_eq(sfx.get_pop_combo_count(), 1)
+	assert_almost_eq(sfx.get_last_pitch_scale(), 1.0, 0.001)
+
+	var prev_pitch: float = sfx.get_last_pitch_scale()
+	for step: int in range(2, 9):
+		assert_true(sfx.play_sfx(SFXSynthesizer.SOUND_POP))
+		assert_eq(sfx.get_pop_combo_count(), step)
+		assert_gt(sfx.get_last_pitch_scale(), prev_pitch, "Rapid pop %d should escalate pitch_scale" % step)
+		prev_pitch = sfx.get_last_pitch_scale()
+
+	# Capped at +7 semitones
+	var max_pitch: float = pow(2.0, 7.0 / 12.0)
+	assert_almost_eq(sfx.get_last_pitch_scale(), max_pitch, 0.002)
+	assert_true(sfx.play_sfx(SFXSynthesizer.SOUND_POP))
+	assert_almost_eq(sfx.get_last_pitch_scale(), max_pitch, 0.002, "Combo pitch should clamp at +7 semitones")
+
+	# Reset after idle gap
+	sfx.pop_combo_window_msec = 30
+	OS.delay_msec(45)
+	assert_eq(sfx.get_pop_combo_count(), 0, "Combo count should expire after idle gap")
+	assert_true(sfx.play_sfx(SFXSynthesizer.SOUND_POP))
+	assert_eq(sfx.get_pop_combo_count(), 1)
+	assert_almost_eq(sfx.get_last_pitch_scale(), 1.0, 0.001, "Pitch scale should reset to 1.0 after idle gap")
+
+	# Player dropping to 1 balloon plays last_balloon_warning; fish_telegraph & game_over_triggered route cleanly
+	var player_scene: PackedScene = load("res://src/entities/player/player.tscn") as PackedScene
+	var player: Player = player_scene.instantiate() as Player
+	add_child_autofree(player)
+	player.set_physics_process(false)
+
+	EventBus.balloon_popped.emit(player, null, 1)
+	assert_eq(sfx.get_last_played_sfx(), SFXSynthesizer.SOUND_LAST_BALLOON)
+
+	EventBus.hazard_triggered.emit(&"fish_telegraph", player, Vector2(320.0, 336.0))
+	assert_eq(sfx.get_last_played_sfx(), SFXSynthesizer.SOUND_FISH_TELEGRAPH)
+
+	EventBus.game_over_triggered.emit(4200)
+	assert_eq(sfx.get_last_played_sfx(), SFXSynthesizer.SOUND_GAME_OVER)
+
+	# Mute toggle suppresses playback cleanly
+	sfx.set_sfx_enabled(false)
+	assert_false(sfx.is_sfx_enabled())
+	assert_false(sfx.play_sfx(SFXSynthesizer.SOUND_FLAP), "Muted SFXSynthesizer must return false on play_sfx")
+	sfx.set_sfx_enabled(true)
+	assert_true(sfx.is_sfx_enabled())
+	assert_true(sfx.play_sfx(SFXSynthesizer.SOUND_FLAP))

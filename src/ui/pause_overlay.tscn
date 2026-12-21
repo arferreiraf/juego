@@ -26,10 +26,10 @@ color = Color(0.03, 0.05, 0.12, 0.72)
 
 [node name="CenterPanel" type="PanelContainer" parent="Root"]
 layout_mode = 0
-offset_left = 184.0
-offset_top = 74.0
-offset_right = 456.0
-offset_bottom = 286.0
+offset_left = 176.0
+offset_top = 34.0
+offset_right = 464.0
+offset_bottom = 326.0
 
 [node name="Margin" type="MarginContainer" parent="Root/CenterPanel"]
 layout_mode = 2
@@ -40,7 +40,7 @@ theme_override_constants/margin_bottom = 12
 
 [node name="VBox" type="VBoxContainer" parent="Root/CenterPanel/Margin"]
 layout_mode = 2
-theme_override_constants/separation = 8
+theme_override_constants/separation = 6
 alignment = 1
 
 [node name="TitleLabel" type="Label" parent="Root/CenterPanel/Margin/VBox"]
@@ -49,19 +49,29 @@ text = "PAUSED"
 horizontal_alignment = 1
 
 [node name="ResumeButton" type="Button" parent="Root/CenterPanel/Margin/VBox"]
-custom_minimum_size = Vector2(0, 34)
+custom_minimum_size = Vector2(0, 30)
 layout_mode = 2
 text = "RESUME"
 
 [node name="RestartButton" type="Button" parent="Root/CenterPanel/Margin/VBox"]
-custom_minimum_size = Vector2(0, 34)
+custom_minimum_size = Vector2(0, 30)
 layout_mode = 2
 text = "RESTART"
 
 [node name="TitleButton" type="Button" parent="Root/CenterPanel/Margin/VBox"]
-custom_minimum_size = Vector2(0, 34)
+custom_minimum_size = Vector2(0, 30)
 layout_mode = 2
 text = "TITLE MENU"
+
+[node name="MusicButton" type="Button" parent="Root/CenterPanel/Margin/VBox"]
+custom_minimum_size = Vector2(0, 30)
+layout_mode = 2
+text = "MUSIC: ON"
+
+[node name="SfxButton" type="Button" parent="Root/CenterPanel/Margin/VBox"]
+custom_minimum_size = Vector2(0, 30)
+layout_mode = 2
+text = "SFX: ON"
 
 [node name="HintLabel" type="Label" parent="Root/CenterPanel/Margin/VBox"]
 layout_mode = 2
