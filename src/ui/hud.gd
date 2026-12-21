@@ -1,19 +1,41 @@
 class_name HUD
 extends CanvasLayer
 
-## EventBus-driven HUD displaying score, lives, wave, level name, and status banners.
+## EventBus-driven HUD displaying score, lives (label + procedural mini balloons),
+## wave, level name, and status banners. Anchored full-rect for expanded viewports
+## and hides keyboard hints automatically in touch mode.
+
+const MAX_VISIBLE_LIFE_ICONS: int = 6
+const LIFE_ICON_SPACING: float = 12.0
+const BALLOON_OUTLINE_COLOR: Color = Color("#141824")
+const BALLOON_P1_COLOR: Color = Color("#FA4757")
+const BALLOON_P2_COLOR: Color = Color("#26B8FF")
 
 var _current_level_name: String = ""
 var _banner_token: int = 0
+var _touch_mode: bool = false
+var _displayed_lives: int = GameManager.INITIAL_LIVES
 
-@onready var _score_label: Label = $TopBar/ScoreLabel as Label
-@onready var _wave_label: Label = $TopBar/WaveLabel as Label
-@onready var _lives_label: Label = $TopBar/LivesLabel as Label
-@onready var _level_label: Label = $LevelLabel as Label
-@onready var _banner_label: Label = $BannerLabel as Label
+@onready var _root: Control = $Root as Control
+@onready var _score_label: Label = $Root/TopBar/ScoreLabel as Label
+@onready var _wave_label: Label = $Root/TopBar/WaveLabel as Label
+@onready var _lives_icons: Control = $Root/TopBar/LivesBox/LivesIcons as Control
+@onready var _lives_label: Label = $Root/TopBar/LivesBox/LivesLabel as Label
+@onready var _level_label: Label = $Root/LevelLabel as Label
+@onready var _banner_label: Label = $Root/BannerLabel as Label
+@onready var _hint_label: Label = $Root/HintLabel as Label
 
 
 func _ready() -> void:
+	if _root != null:
+		_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if _lives_icons != null:
+		_lives_icons.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_lives_icons.draw.connect(_on_lives_icons_draw)
+
+	_touch_mode = DisplayServer.is_touchscreen_available()
+	_sync_hint_visibility()
+
 	EventBus.score_changed.connect(_on_score_changed)
 	EventBus.lives_changed.connect(_on_lives_changed)
 	EventBus.wave_cleared.connect(_on_wave_cleared)
@@ -30,6 +52,40 @@ func _exit_tree() -> void:
 		EventBus.wave_cleared.disconnect(_on_wave_cleared)
 	if EventBus.game_over.is_connected(_on_game_over):
 		EventBus.game_over.disconnect(_on_game_over)
+
+
+func _input(event: InputEvent) -> void:
+	if not _touch_mode and event is InputEventScreenTouch:
+		set_touch_mode(true)
+
+
+func set_touch_mode(enabled: bool) -> void:
+	_touch_mode = enabled
+	_sync_hint_visibility()
+
+
+func is_touch_mode() -> bool:
+	return _touch_mode
+
+
+func is_hint_visible() -> bool:
+	return _hint_label != null and _hint_label.visible
+
+
+func get_root_control() -> Control:
+	return _root
+
+
+func get_lives_label() -> Label:
+	return _lives_label
+
+
+func get_lives_icons() -> Control:
+	return _lives_icons
+
+
+func get_displayed_lives() -> int:
+	return _displayed_lives
 
 
 func set_level_name(level_name: String) -> void:
@@ -53,10 +109,11 @@ func get_banner_text() -> String:
 func refresh_from_manager() -> void:
 	_score_label.text = "SCORE: %06d" % GameManager.score
 	_wave_label.text = "WAVE: %d" % GameManager.current_wave
-	_lives_label.text = "LIVES: %d" % GameManager.lives
+	_update_lives_display(GameManager.lives)
 	if _level_label != null:
 		_level_label.text = _current_level_name.to_upper()
 	_banner_label.visible = false
+	_sync_hint_visibility()
 
 
 func show_banner(text: String, duration_sec: float = 1.5) -> void:
@@ -72,12 +129,67 @@ func show_banner(text: String, duration_sec: float = 1.5) -> void:
 		)
 
 
+func _sync_hint_visibility() -> void:
+	if _hint_label != null:
+		_hint_label.visible = not _touch_mode
+
+
+func _update_lives_display(new_lives: int) -> void:
+	_displayed_lives = maxi(0, new_lives)
+	if _lives_label != null:
+		_lives_label.text = "LIVES: %d" % _displayed_lives
+	if _lives_icons != null:
+		var icon_count: int = clampi(_displayed_lives, 0, MAX_VISIBLE_LIFE_ICONS)
+		var width: float = float(icon_count) * LIFE_ICON_SPACING + (4.0 if icon_count > 0 else 0.0)
+		_lives_icons.custom_minimum_size = Vector2(width, 18.0)
+		_lives_icons.visible = icon_count > 0
+		_lives_icons.queue_redraw()
+
+
+func _on_lives_icons_draw() -> void:
+	if _lives_icons == null or _displayed_lives <= 0:
+		return
+	var icon_count: int = clampi(_displayed_lives, 0, MAX_VISIBLE_LIFE_ICONS)
+	var is_coop: bool = GameManager.is_two_player_mode()
+	var p1_count: int = clampi(GameManager.lives_p1, 0, icon_count)
+	var start_x: float = _lives_icons.size.x - float(icon_count) * LIFE_ICON_SPACING + LIFE_ICON_SPACING * 0.5
+	var cy: float = _lives_icons.size.y * 0.42
+
+	for i: int in range(icon_count):
+		var cx: float = start_x + float(i) * LIFE_ICON_SPACING
+		var col: Color = BALLOON_P1_COLOR
+		if is_coop and i >= p1_count:
+			col = BALLOON_P2_COLOR
+		_draw_mini_balloon(Vector2(cx, cy), col)
+
+
+func _draw_mini_balloon(center: Vector2, body_color: Color) -> void:
+	# Delicate vertical string
+	_canvas_draw_line_icon(center + Vector2(0.0, 5.2), center + Vector2(0.0, 9.2), Color(0.92, 0.94, 1.0, 0.78), 1.0)
+	# Crisp dark outline + balloon body
+	_lives_icons.draw_circle(center, 5.1, BALLOON_OUTLINE_COLOR)
+	_lives_icons.draw_circle(center, 4.1, body_color)
+	# Tiny bottom knot
+	var knot: PackedVector2Array = PackedVector2Array([
+		center + Vector2(0.0, 3.8),
+		center + Vector2(-1.4, 5.6),
+		center + Vector2(1.4, 5.6),
+	])
+	_lives_icons.draw_colored_polygon(knot, body_color.darkened(0.22))
+	# Crisp specular glint
+	_lives_icons.draw_circle(center + Vector2(-1.5, -1.5), 1.15, Color(1.0, 1.0, 1.0, 0.72))
+
+
+func _canvas_draw_line_icon(from_pos: Vector2, to_pos: Vector2, col: Color, width: float) -> void:
+	_lives_icons.draw_line(from_pos, to_pos, col, width)
+
+
 func _on_score_changed(new_score: int, _delta_points: int) -> void:
 	_score_label.text = "SCORE: %06d" % new_score
 
 
 func _on_lives_changed(new_lives: int) -> void:
-	_lives_label.text = "LIVES: %d" % new_lives
+	_update_lives_display(new_lives)
 
 
 func _on_wave_cleared(wave_number: int) -> void:
