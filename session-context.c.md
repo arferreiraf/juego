@@ -42,7 +42,7 @@
   & "C:\Users\ETCON-OPE\AppData\Local\Programs\Godot4\Godot_v4.8-stable_win64_console.exe" --headless --path . --quit
   & "C:\Users\ETCON-OPE\AppData\Local\Programs\Godot4\Godot_v4.8-stable_win64_console.exe" --headless --path . -s res://addons/gut/gut_cmdln.gd -gdir=res://tests -ginclude_subdirs -gexit
   ```
-- **Resultado:** **60/60 tests PASS (1392 asserts)** across **13 test scripts**, 0 errores, 0 warnings (`IMPORT_EXIT=0`, `QUIT_EXIT=0`, `GUT_EXIT=0`).
+- **Resultado:** **68/68 tests PASS (1478 asserts)** across **14 test scripts**, 0 errores, 0 warnings (`GUT_EXIT=0`).
 
 ## Fase 4: Exportación Web (HTML5) y GitHub Pages
 - **Export Templates 4.8-stable:** Instalados en `%APPDATA%\Godot\export_templates\4.8.stable\` (`web_nothreads_release.zip`, `web_nothreads_debug.zip`).
@@ -56,3 +56,7 @@
 - **`TouchControls` (`src/ui/touch_controls.{gd,tscn}`):** `CanvasLayer` (capa 15) oculto en PC y activado automáticamente en dispositivos táctiles o al primer `InputEventScreenTouch`. Soporta multitouch simultáneo (`◀`/`▶` + `FLAP`), deslizamiento de pulgar izquierda/derecha sin despegarlo, botón de pausa `||`, y liberación segura de acciones (`Input.action_release`) al pausar, morir o salir de escena.
 - **`OrientationGuard` (`src/ui/orientation_guard.{gd,tscn}`):** `CanvasLayer` (capa 30) que detecta orientación vertical en dispositivos táctiles, muestra `"ROTATE DEVICE TO LANDSCAPE"`, pausa la partida activa y reanuda limpiamente al girar a horizontal.
 - **Integración & Menús:** Conectado en `ClassicArena`, `BalloonTrip`, `BonusStage` y `TitleScreen`; botones táctiles ampliados en `TitleScreen`, `PauseOverlay` y `GameOverOverlay`; CSS anti-zoom/anti-overscroll en `export_presets.cfg`.
+- **Corrección HTML5 Móvil (Transformada, GUI Routing y Tap Ultracorto):**
+  - **Causa raíz 1 (Doble transformada inversa):** `TouchControls._to_canvas_pos()` invertía `get_viewport().get_final_transform()` sobre `event.position`, pero en Godot 4 `_input(event)` ya entrega `InputEventScreenTouch`/`InputEventScreenDrag` en coordenadas de Viewport (`640x360`), encogiendo los toques hacia la esquina superior izquierda en pantallas móviles escaladas/pillarbox. Corregido convirtiendo directamente cada evento al espacio local de cada control (`DpadZone`, `LeftPad`, `RightPad`, `FlapPad`, `PausePad`) con `control.get_global_transform_with_canvas().affine_inverse() * event.position` y llamando `get_viewport().set_input_as_handled()`.
+  - **Causa raíz 2 (Tap ultracorto en `FLAP`):** Un toque rápido (press + release entre ticks de 60 Hz) liberaba `p1_flap` antes de que `Player._physics_process()` leyera `Input.is_action_pressed("p1_flap")`. Corregido manteniendo `p1_flap` activo al menos 1 tick de física (`_flap_pending_release` + `call_deferred("_complete_deferred_flap_release")`).
+  - **Causa raíz 3 (Higiene `mouse_filter` y feedback visual):** `OrientationGuard` ahora desactiva `Root.visible` y cambia `Root`/`Backdrop` a `MOUSE_FILTER_IGNORE` en horizontal, y `TouchControls` expande/ilumina los pads al instante al tocarlos.

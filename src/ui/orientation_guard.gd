@@ -17,6 +17,7 @@ var _paused_by_guard: bool = false
 var _dismissed: bool = false
 
 @onready var _root: Control = $Root as Control
+@onready var _backdrop: ColorRect = $Root/Backdrop as ColorRect
 @onready var _panel: PanelContainer = $Root/CenterPanel as PanelContainer
 @onready var _title_label: Label = $Root/CenterPanel/Margin/VBox/TitleLabel as Label
 @onready var _sub_label: Label = $Root/CenterPanel/Margin/VBox/SubLabel as Label
@@ -30,7 +31,7 @@ static func is_portrait_size(size: Vector2) -> bool:
 func _ready() -> void:
 	layer = 30
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	visible = false
+	_sync_blocking_state(false)
 	_apply_styles()
 	if _continue_btn != null:
 		_continue_btn.focus_mode = Control.FOCUS_NONE
@@ -76,9 +77,26 @@ func is_portrait_blocked() -> bool:
 func dismiss_warning() -> void:
 	_dismissed = true
 	_is_portrait_blocked = false
-	visible = false
+	_sync_blocking_state(false)
 	_release_pause_if_owned()
 	orientation_changed.emit(false)
+
+
+func get_root_control() -> Control:
+	return _root
+
+
+func get_backdrop() -> ColorRect:
+	return _backdrop
+
+
+func _sync_blocking_state(should_block: bool) -> void:
+	visible = should_block
+	if _root != null:
+		_root.visible = should_block
+		_root.mouse_filter = Control.MOUSE_FILTER_STOP if should_block else Control.MOUSE_FILTER_IGNORE
+	if _backdrop != null:
+		_backdrop.mouse_filter = Control.MOUSE_FILTER_STOP if should_block else Control.MOUSE_FILTER_IGNORE
 
 
 func _get_effective_window_size() -> Vector2:
@@ -100,7 +118,7 @@ func check_orientation() -> bool:
 	var should_block: bool = is_touch_mode_active() and portrait_now and not _dismissed
 	var changed: bool = should_block != _is_portrait_blocked
 	_is_portrait_blocked = should_block
-	visible = should_block
+	_sync_blocking_state(should_block)
 
 	if should_block:
 		if pause_on_portrait and is_inside_tree() and get_tree() != null and not get_tree().paused:

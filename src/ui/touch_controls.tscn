@@ -17,3 +17,40 @@ offset_bottom = 360.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
+
+[node name="DpadZone" type="Control" parent="ControlsView"]
+layout_mode = 0
+offset_left = 12.0
+offset_top = 268.0
+offset_right = 164.0
+offset_bottom = 348.0
+mouse_filter = 2
+
+[node name="LeftPad" type="Control" parent="ControlsView/DpadZone"]
+layout_mode = 0
+offset_right = 76.0
+offset_bottom = 80.0
+mouse_filter = 2
+
+[node name="RightPad" type="Control" parent="ControlsView/DpadZone"]
+layout_mode = 0
+offset_left = 76.0
+offset_right = 152.0
+offset_bottom = 80.0
+mouse_filter = 2
+
+[node name="FlapPad" type="Control" parent="ControlsView"]
+layout_mode = 0
+offset_left = 526.0
+offset_top = 258.0
+offset_right = 624.0
+offset_bottom = 350.0
+mouse_filter = 2
+
+[node name="PausePad" type="Control" parent="ControlsView"]
+layout_mode = 0
+offset_left = 594.0
+offset_top = 28.0
+offset_right = 632.0
+offset_bottom = 60.0
+mouse_filter = 2
