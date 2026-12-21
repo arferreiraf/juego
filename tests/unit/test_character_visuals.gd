@@ -272,10 +272,11 @@ func test_scenery_backdrop_coverage_themes_scroll_and_slow_mo() -> void:
 		assert_eq(backdrop.get_theme(), lvl.atmosphere_theme)
 		assert_eq(backdrop.get_sky_top_color(), lvl.sky_top_color)
 		assert_eq(backdrop.get_sky_bottom_color(), lvl.sky_bottom_color)
+		assert_true(backdrop.is_processing(), "Backdrop should process transform-only cloud drift across all themes")
 		if lvl.atmosphere_theme == &"storm":
-			assert_true(backdrop.is_processing(), "Storm theme should process rain scrolling")
+			assert_true(backdrop.are_rain_panels_visible(), "Storm theme should show rain panels")
 		else:
-			assert_false(backdrop.is_processing(), "Non-storm theme %s must disable _process()" % String(lvl.atmosphere_theme))
+			assert_false(backdrop.are_rain_panels_visible(), "Non-storm theme %s must hide rain panels" % String(lvl.atmosphere_theme))
 		if not seen_themes.has(lvl.atmosphere_theme):
 			seen_themes.append(lvl.atmosphere_theme)
 		await wait_process_frames(1)
@@ -288,13 +289,15 @@ func test_scenery_backdrop_coverage_themes_scroll_and_slow_mo() -> void:
 	# Null level fallback should remain safe
 	backdrop.configure_from_level(null)
 	assert_eq(backdrop.get_theme(), &"day")
-	assert_false(backdrop.is_processing())
+	assert_true(backdrop.is_processing())
+	assert_false(backdrop.are_rain_panels_visible())
 
-	# Custom scrolling configuration, slow-mo tint, and zero-redraw cached layers verification
+	# Custom scrolling configuration, slow-mo tint, and zero-redraw drifting cloud strips verification
 	backdrop.configure_custom(&"storm", Color(0.05, 0.08, 0.16), Color(0.12, 0.24, 0.30), true, false)
 	assert_eq(backdrop.get_theme(), &"storm")
 	assert_true(backdrop.is_scrolling())
 	assert_true(backdrop.is_processing())
+	assert_true(backdrop.are_rain_panels_visible())
 	assert_false(backdrop.are_wrap_guides_visible(), "Wrap guide lines must never be shown")
 
 	backdrop.set_scroll_offset(425.0)
@@ -307,17 +310,24 @@ func test_scenery_backdrop_coverage_themes_scroll_and_slow_mo() -> void:
 	backdrop.set_wrap_guides_visible(true)
 	assert_false(backdrop.are_wrap_guides_visible(), "Wrap guide lines must stay disabled even if setter is called")
 
-	# Static sky, static clouds (<= 7), and rain panels must NOT redraw during _process()
-	assert_eq(backdrop.get_cloud_node_count(), 7, "Backdrop should render 7 well-distributed static clouds")
+	# Static sky, 2 drifting cloud strips (7 clouds total), and rain panels must NOT redraw during _process()
+	assert_eq(backdrop.get_cloud_node_count(), 7, "Backdrop should render 7 well-distributed cumulus clouds")
+	var cloud_strips: Array[Node2D] = backdrop.get_cloud_strip_nodes()
+	assert_eq(cloud_strips.size(), 2, "Backdrop should separate clouds into 2 drifting parallax strips")
 	await wait_process_frames(2)
 	var static_draws_before: int = backdrop.get_static_draw_count()
 	var clouds_draws_before: int = backdrop.get_clouds_draw_count()
 	var rain_draws_before: int = backdrop.get_rain_draw_count()
+	var far_x_before: float = cloud_strips[0].position.x
+	var near_x_before: float = cloud_strips[1].position.x
 	for _p: int in range(6):
 		backdrop._process(0.1)
 	await wait_process_frames(2)
+	assert_ne(cloud_strips[0].position.x, far_x_before, "Far cloud strip must drift smoothly via position.x")
+	assert_ne(cloud_strips[1].position.x, near_x_before, "Near cloud strip must drift smoothly via position.x")
+	assert_gt(absf(cloud_strips[1].position.x - near_x_before), absf(cloud_strips[0].position.x - far_x_before), "Near cloud strip must move faster than far strip")
 	assert_eq(backdrop.get_static_draw_count(), static_draws_before, "Static sky layer must not redraw during _process()")
-	assert_eq(backdrop.get_clouds_draw_count(), clouds_draws_before, "Static clouds layer must not redraw during _process()")
+	assert_eq(backdrop.get_clouds_draw_count(), clouds_draws_before, "Cloud strips must drift by transform with zero redraws")
 	assert_eq(backdrop.get_rain_draw_count(), rain_draws_before, "Rain panels must scroll by transform with zero redraws")
 
 	backdrop.set_slow_mo_tint(false)

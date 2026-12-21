@@ -270,6 +270,36 @@ func test_bgm_sequencer_synthesizes_all_four_looping_tracks() -> void:
 	assert_null(bgm.get_track_stream(&"unknown_theme"))
 	assert_false(bgm.play_theme(&"unknown_theme"))
 
+	# Verify BALLOON_TRIP is faster, distinct, and more frantic/energetic than CLASSIC
+	var trip_bpm: float = BgmSequencer.get_theme_bpm(BgmSequencer.THEME_BALLOON_TRIP)
+	var classic_bpm: float = BgmSequencer.get_theme_bpm(BgmSequencer.THEME_CLASSIC)
+	assert_gte(trip_bpm, 158.0, "BALLOON_TRIP BPM must be >= 158")
+	assert_lte(trip_bpm, 168.0, "BALLOON_TRIP BPM must be <= 168")
+	assert_gt(trip_bpm, classic_bpm, "BALLOON_TRIP must have faster tempo than CLASSIC")
+
+	var trip_stream: AudioStreamWAV = bgm.get_track_stream(BgmSequencer.THEME_BALLOON_TRIP)
+	var classic_stream: AudioStreamWAV = bgm.get_track_stream(BgmSequencer.THEME_CLASSIC)
+	assert_lt(trip_stream.get_length(), classic_stream.get_length(), "BALLOON_TRIP 64-step loop must be shorter/faster than CLASSIC")
+	assert_ne(trip_stream.data, classic_stream.data, "BALLOON_TRIP composition must differ from CLASSIC")
+	assert_almost_eq(BgmSequencer.BASE_VOLUME_DB, -16.0, 0.01)
+
+	var trip_energy: float = _mean_abs_pcm_energy(trip_stream.data)
+	var classic_energy: float = _mean_abs_pcm_energy(classic_stream.data)
+	assert_gt(trip_energy, classic_energy, "Frantic BALLOON_TRIP track should have higher rhythmic energy than CLASSIC")
+
+
+func _mean_abs_pcm_energy(pcm_bytes: PackedByteArray) -> float:
+	var total_samples: int = pcm_bytes.size() / 2
+	if total_samples <= 0:
+		return 0.0
+	var acc: float = 0.0
+	var count: int = 0
+	var step: int = maxi(1, total_samples / 1024)
+	for i: int in range(0, total_samples, step):
+		acc += float(absi(pcm_bytes.decode_s16(i * 2)))
+		count += 1
+	return acc / float(maxi(1, count))
+
 
 func test_bgm_sequencer_theme_switching_tension_ducking_and_mute() -> void:
 	var bgm: BgmSequencer = BgmSequencer.new()

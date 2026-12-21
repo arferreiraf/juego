@@ -16,6 +16,9 @@ const SKY_TOP_BLEED_Y: float = -24.0
 const SKY_BOTTOM_BLEED_Y: float = 384.0
 const RAIN_PANEL_HEIGHT: float = 360.0
 const CLOUD_COUNT: int = 7
+const CLOUD_STRIP_PERIOD: float = 1480.0
+const CLOUD_FAR_SPEED_PX: float = 6.0
+const CLOUD_NEAR_SPEED_PX: float = 13.0
 
 static var _unit_circle_10: PackedVector2Array = PackedVector2Array()
 
@@ -28,12 +31,15 @@ var _slow_mo_tint: bool = false
 var _anim_time: float = 0.0
 var _rain_offset_y: float = 0.0
 var _rain_offset_x: float = 0.0
+var _cloud_far_offset: float = 0.0
+var _cloud_near_offset: float = 0.0
 var _lightning_alpha: float = 0.0
 var _lightning_cooldown: float = 3.2
 
 var _layers_ready: bool = false
 var _sky_layer: _StaticSkyLayer = null
-var _clouds_layer: _StaticCloudsLayer = null
+var _clouds_far_layer: _CloudStripLayer = null
+var _clouds_near_layer: _CloudStripLayer = null
 var _terrain_layer: _StaticTerrainLayer = null
 var _rain_panel_a: _RainPanelNode = null
 var _rain_panel_b: _RainPanelNode = null
@@ -62,10 +68,11 @@ class _StaticSkyLayer:
 			owner_backdrop._draw_static_sky(self)
 
 
-class _StaticCloudsLayer:
+class _CloudStripLayer:
 	extends Node2D
 
 	var owner_backdrop: SceneryBackdrop2D = null
+	var is_far_strip: bool = false
 	var draw_count: int = 0
 
 	func _init() -> void:
@@ -74,7 +81,7 @@ class _StaticCloudsLayer:
 	func _draw() -> void:
 		draw_count += 1
 		if owner_backdrop != null:
-			owner_backdrop._draw_static_clouds(self)
+			owner_backdrop._draw_cloud_strip(self, is_far_strip)
 
 
 class _StaticTerrainLayer:
@@ -111,7 +118,7 @@ func _init() -> void:
 	_generate_props()
 	_ensure_layers()
 	_rebuild_static_layers()
-	set_process(_theme == &"storm")
+	set_process(true)
 
 
 func _ensure_unit_circle() -> void:
@@ -134,28 +141,36 @@ func _ensure_layers() -> void:
 	_sky_layer.owner_backdrop = self
 	add_child(_sky_layer)
 
-	_clouds_layer = _StaticCloudsLayer.new()
-	_clouds_layer.name = "StaticCloudsLayer"
-	_clouds_layer.z_index = 1
-	_clouds_layer.owner_backdrop = self
-	add_child(_clouds_layer)
+	_clouds_far_layer = _CloudStripLayer.new()
+	_clouds_far_layer.name = "FarCloudStrip"
+	_clouds_far_layer.z_index = 1
+	_clouds_far_layer.is_far_strip = true
+	_clouds_far_layer.owner_backdrop = self
+	add_child(_clouds_far_layer)
+
+	_clouds_near_layer = _CloudStripLayer.new()
+	_clouds_near_layer.name = "NearCloudStrip"
+	_clouds_near_layer.z_index = 2
+	_clouds_near_layer.is_far_strip = false
+	_clouds_near_layer.owner_backdrop = self
+	add_child(_clouds_near_layer)
 
 	_terrain_layer = _StaticTerrainLayer.new()
 	_terrain_layer.name = "StaticTerrainLayer"
-	_terrain_layer.z_index = 2
+	_terrain_layer.z_index = 3
 	_terrain_layer.owner_backdrop = self
 	add_child(_terrain_layer)
 
 	_rain_panel_a = _RainPanelNode.new()
 	_rain_panel_a.name = "RainPanelA"
-	_rain_panel_a.z_index = 3
+	_rain_panel_a.z_index = 4
 	_rain_panel_a.owner_backdrop = self
 	_rain_panel_a.visible = false
 	add_child(_rain_panel_a)
 
 	_rain_panel_b = _RainPanelNode.new()
 	_rain_panel_b.name = "RainPanelB"
-	_rain_panel_b.z_index = 3
+	_rain_panel_b.z_index = 4
 	_rain_panel_b.owner_backdrop = self
 	_rain_panel_b.position = Vector2(0.0, -RAIN_PANEL_HEIGHT)
 	_rain_panel_b.visible = false
@@ -163,7 +178,7 @@ func _ensure_layers() -> void:
 
 	_lightning_flash_rect = ColorRect.new()
 	_lightning_flash_rect.name = "LightningFlash"
-	_lightning_flash_rect.z_index = 4
+	_lightning_flash_rect.z_index = 5
 	_lightning_flash_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_lightning_flash_rect.position = Vector2(COVERAGE_MIN_X, SKY_TOP_BLEED_Y)
 	_lightning_flash_rect.size = Vector2(COVERAGE_WIDTH, SKY_BOTTOM_BLEED_Y - SKY_TOP_BLEED_Y)
@@ -174,7 +189,7 @@ func _ensure_layers() -> void:
 
 	_slow_mo_rect = ColorRect.new()
 	_slow_mo_rect.name = "SlowMoTint"
-	_slow_mo_rect.z_index = 5
+	_slow_mo_rect.z_index = 6
 	_slow_mo_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_slow_mo_rect.position = Vector2(COVERAGE_MIN_X, SKY_TOP_BLEED_Y)
 	_slow_mo_rect.size = Vector2(COVERAGE_WIDTH, SKY_BOTTOM_BLEED_Y - SKY_TOP_BLEED_Y)
@@ -205,7 +220,7 @@ func configure_custom(
 	_scrolling = scrolling
 
 	var is_storm: bool = (_theme == &"storm")
-	set_process(is_storm)
+	set_process(true)
 	if not is_storm:
 		_lightning_alpha = 0.0
 		if _lightning_flash_rect != null:
@@ -215,11 +230,9 @@ func configure_custom(
 	if _rain_panel_b != null:
 		_rain_panel_b.visible = is_storm
 
-	if not _scrolling:
-		if _terrain_layer != null:
-			_terrain_layer.position.x = 0.0
-		if _clouds_layer != null:
-			_clouds_layer.position.x = 0.0
+	if not _scrolling and _terrain_layer != null:
+		_terrain_layer.position.x = 0.0
+	_update_cloud_strip_positions()
 
 	if theme_changed:
 		_rebuild_static_layers()
@@ -229,6 +242,16 @@ func set_scroll_offset(offset_px: float) -> void:
 	_scroll_offset = offset_px
 	if _scrolling and _terrain_layer != null:
 		_terrain_layer.position.x = -fposmod(_scroll_offset * 0.14, TERRAIN_TILE_SPAN)
+	_update_cloud_strip_positions()
+
+
+func _update_cloud_strip_positions() -> void:
+	var far_scroll: float = (_scroll_offset * 0.04) if _scrolling else 0.0
+	var near_scroll: float = (_scroll_offset * 0.09) if _scrolling else 0.0
+	if _clouds_far_layer != null:
+		_clouds_far_layer.position.x = -fposmod(_cloud_far_offset + far_scroll, CLOUD_STRIP_PERIOD)
+	if _clouds_near_layer != null:
+		_clouds_near_layer.position.x = -fposmod(_cloud_near_offset + near_scroll, CLOUD_STRIP_PERIOD)
 
 
 func set_slow_mo_tint(active: bool) -> void:
@@ -280,7 +303,25 @@ func get_static_draw_count() -> int:
 
 
 func get_clouds_draw_count() -> int:
-	return _clouds_layer.draw_count if _clouds_layer != null else 0
+	var total: int = 0
+	if _clouds_far_layer != null:
+		total += _clouds_far_layer.draw_count
+	if _clouds_near_layer != null:
+		total += _clouds_near_layer.draw_count
+	return total
+
+
+func get_cloud_strip_nodes() -> Array[Node2D]:
+	var strips: Array[Node2D] = []
+	if _clouds_far_layer != null:
+		strips.append(_clouds_far_layer)
+	if _clouds_near_layer != null:
+		strips.append(_clouds_near_layer)
+	return strips
+
+
+func are_rain_panels_visible() -> bool:
+	return _rain_panel_a != null and _rain_panel_a.visible
 
 
 func get_rain_draw_count() -> int:
@@ -297,8 +338,15 @@ func get_cloud_node_count() -> int:
 
 
 func _process(delta: float) -> void:
-	# Only runs when _theme == &"storm"; zero queue_redraw() calls.
+	# Zero queue_redraw() calls: cloud strips and storm rain scroll strictly by transform.
 	_anim_time += delta
+	_cloud_far_offset = fposmod(_cloud_far_offset + CLOUD_FAR_SPEED_PX * delta, CLOUD_STRIP_PERIOD)
+	_cloud_near_offset = fposmod(_cloud_near_offset + CLOUD_NEAR_SPEED_PX * delta, CLOUD_STRIP_PERIOD)
+	_update_cloud_strip_positions()
+
+	if _theme != &"storm":
+		return
+
 	_rain_offset_y = fposmod(_rain_offset_y + 285.0 * delta, RAIN_PANEL_HEIGHT)
 	_rain_offset_x = fposmod(_rain_offset_x - 56.0 * delta, 120.0) - 60.0
 
@@ -323,8 +371,10 @@ func _process(delta: float) -> void:
 func _rebuild_static_layers() -> void:
 	if _sky_layer != null:
 		_sky_layer.queue_redraw()
-	if _clouds_layer != null:
-		_clouds_layer.queue_redraw()
+	if _clouds_far_layer != null:
+		_clouds_far_layer.queue_redraw()
+	if _clouds_near_layer != null:
+		_clouds_near_layer.queue_redraw()
 	if _terrain_layer != null:
 		_terrain_layer.queue_redraw()
 
@@ -346,15 +396,34 @@ func _generate_props() -> void:
 			"alpha": rng.randf_range(0.45, 0.92),
 		})
 
-	# 7 well-distributed static cumulus clouds across [-320, 960]
-	var cloud_x_positions: Array[float] = [-270.0, -75.0, 115.0, 315.0, 520.0, 720.0, 910.0]
-	for c_i: int in range(CLOUD_COUNT):
+	# 7 cumulus clouds distributed across two periodic strips (4 far, 3 near)
+	var far_specs: Array[Array] = [
+		[-260.0, 74.0, 0.88, 0],
+		[110.0, 118.0, 0.96, 1],
+		[480.0, 66.0, 0.84, 2],
+		[850.0, 134.0, 1.04, 0],
+	]
+	for f_spec: Array in far_specs:
 		_clouds.append({
-			"x": cloud_x_positions[c_i],
-			"y": rng.randf_range(64.0, 178.0),
-			"scale": rng.randf_range(0.84, 1.24),
-			"variant": c_i % 3,
-			"is_far": (c_i % 2 == 0),
+			"x": float(f_spec[0]),
+			"y": float(f_spec[1]),
+			"scale": float(f_spec[2]),
+			"variant": int(f_spec[3]),
+			"is_far": true,
+		})
+
+	var near_specs: Array[Array] = [
+		[-120.0, 148.0, 1.12, 1],
+		[373.0, 102.0, 1.22, 2],
+		[866.0, 168.0, 1.02, 0],
+	]
+	for n_spec: Array in near_specs:
+		_clouds.append({
+			"x": float(n_spec[0]),
+			"y": float(n_spec[1]),
+			"scale": float(n_spec[2]),
+			"variant": int(n_spec[3]),
+			"is_far": false,
 		})
 
 	# Pre-built diagonal rain segment pairs (24 streaks = 48 points) for single draw_multiline()
@@ -526,7 +595,7 @@ func _draw_static_sea_glints(canvas: CanvasItem, sea_top_y: float, glint_col: Co
 		)
 
 
-func _draw_static_clouds(canvas: CanvasItem) -> void:
+func _draw_cloud_strip(canvas: CanvasItem, is_far_strip: bool) -> void:
 	var mid_sky: Color = _sky_top.lerp(_sky_bottom, 0.45)
 	var lit_raw: Color
 	var body_raw: Color
@@ -560,24 +629,20 @@ func _draw_static_clouds(canvas: CanvasItem) -> void:
 			far_blend = 0.36
 			near_blend = 0.04
 
-	var far_lit: Color = lit_raw.lerp(mid_sky, far_blend)
-	var far_body: Color = body_raw.lerp(mid_sky, far_blend)
-	var far_shade: Color = shade_raw.lerp(mid_sky, far_blend)
-	var near_lit: Color = lit_raw.lerp(mid_sky, near_blend)
-	var near_body: Color = body_raw.lerp(mid_sky, near_blend)
-	var near_shade: Color = shade_raw.lerp(mid_sky, near_blend)
+	var blend: float = far_blend if is_far_strip else near_blend
+	var strip_lit: Color = lit_raw.lerp(mid_sky, blend)
+	var strip_body: Color = body_raw.lerp(mid_sky, blend)
+	var strip_shade: Color = shade_raw.lerp(mid_sky, blend)
 
 	for cloud: Dictionary in _clouds:
-		var is_far: bool = bool(cloud["is_far"])
-		_draw_opaque_cumulus_cloud(
-			canvas,
-			Vector2(float(cloud["x"]), float(cloud["y"])),
-			float(cloud["scale"]),
-			int(cloud["variant"]),
-			far_lit if is_far else near_lit,
-			far_body if is_far else near_body,
-			far_shade if is_far else near_shade
-		)
+		if bool(cloud["is_far"]) != is_far_strip:
+			continue
+		var cx: float = float(cloud["x"])
+		var cy: float = float(cloud["y"])
+		var sc: float = float(cloud["scale"])
+		var variant: int = int(cloud["variant"])
+		_draw_opaque_cumulus_cloud(canvas, Vector2(cx, cy), sc, variant, strip_lit, strip_body, strip_shade)
+		_draw_opaque_cumulus_cloud(canvas, Vector2(cx + CLOUD_STRIP_PERIOD, cy), sc, variant, strip_lit, strip_body, strip_shade)
 
 
 func _draw_static_terrain(canvas: CanvasItem) -> void:

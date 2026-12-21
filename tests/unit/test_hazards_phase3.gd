@@ -247,11 +247,31 @@ func test_water_zone_static_surface_zero_idle_redraws() -> void:
 	assert_false(fx_layer.visible, "FishFxLayer must stay hidden while IDLE")
 	assert_false(fx_layer.is_processing(), "FishFxLayer must not run _process() in IDLE")
 
+	var wave_bands: Array[Node2D] = water.get_wave_band_layers()
+	assert_eq(wave_bands.size(), 2, "WaterZone should create 2 periodic wave band layers")
+
 	var draws_before: int = water.get_static_water_draw_count()
-	assert_gte(draws_before, 1, "Static water surface should draw once on ready")
+	var wave_draws_before: int = water.get_wave_draw_count()
+	assert_gte(draws_before, 1, "Static water base should draw once on ready")
+	assert_eq(wave_draws_before, 2, "Each wave band should draw once initially")
+
+	var back_x_before: float = wave_bands[0].position.x
+	var fore_x_before: float = wave_bands[1].position.x
+	for _i: int in range(6):
+		water._process(0.1)
 	await wait_physics_frames(12)
 	await wait_process_frames(2)
-	assert_eq(water.get_static_water_draw_count(), draws_before, "Static water surface must not redraw during IDLE")
+
+	assert_ne(wave_bands[0].position.x, back_x_before, "Back wave band must animate via position.x")
+	assert_ne(wave_bands[1].position.x, fore_x_before, "Foreground wave band must animate via position.x")
+	assert_lt(wave_bands[0].position.x, 0.0, "Back wave band should drift left within (-WAVE_PERIOD, 0]")
+	assert_gt(wave_bands[1].position.x, 0.0, "Foreground wave band should drift right within [0, WAVE_PERIOD)")
+	assert_lte(absf(wave_bands[0].position.y), 1.6, "Back wave bobbing stays subtle")
+	assert_lte(absf(wave_bands[1].position.y), 1.6, "Foreground wave bobbing stays subtle")
+	assert_eq(water.get_static_water_draw_count(), draws_before, "Static water base must not redraw during IDLE")
+	assert_eq(water.get_wave_draw_count(), wave_draws_before, "Wave bands must animate by transform with zero redraws")
+	assert_false(fx_layer.visible, "FishFxLayer must remain hidden while IDLE")
+	assert_false(fx_layer.is_processing(), "FishFxLayer must remain non-processing while IDLE")
 
 
 func test_storm_cloud_and_spark_zero_per_frame_redraws() -> void:

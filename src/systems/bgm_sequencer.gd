@@ -17,6 +17,11 @@ const THEME_CLASSIC: StringName = &"classic"
 const THEME_BALLOON_TRIP: StringName = &"balloon_trip"
 const THEME_BONUS_STAGE: StringName = &"bonus_stage"
 
+const BPM_TITLE: float = 124.0
+const BPM_CLASSIC: float = 136.0
+const BPM_BALLOON_TRIP: float = 164.0
+const BPM_BONUS_STAGE: float = 152.0
+
 # Static PCM cache (raw PackedByteArray, not ObjectDB Resources) so tracks are
 # synthesized once per session across scenes with zero ObjectDB leaks on exit.
 static var _shared_pcm_cache: Dictionary = {}
@@ -89,6 +94,20 @@ func _process(delta: float) -> void:
 
 static func get_cached_theme_count() -> int:
 	return _shared_pcm_cache.size()
+
+
+static func get_theme_bpm(theme_name: StringName) -> float:
+	match theme_name:
+		THEME_TITLE:
+			return BPM_TITLE
+		THEME_CLASSIC:
+			return BPM_CLASSIC
+		THEME_BALLOON_TRIP:
+			return BPM_BALLOON_TRIP
+		THEME_BONUS_STAGE:
+			return BPM_BONUS_STAGE
+		_:
+			return 0.0
 
 
 func get_available_themes() -> Array[StringName]:
@@ -435,7 +454,7 @@ func _build_title_theme() -> AudioStreamWAV:
 		1, 0, 0, 3, 2, 0, 0, 0, 1, 0, 0, 3, 2, 0, 0, 0,
 		1, 0, 2, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 	])
-	return _render_chiptune(124.0, 2.0, lead, arp, bass, drums, 0.25, 0.25, 0.24, 0.07, 0.24, 0.06, 1001)
+	return _render_chiptune(BPM_TITLE, 2.0, lead, arp, bass, drums, 0.25, 0.25, 0.24, 0.07, 0.24, 0.06, 1001)
 
 
 func _build_classic_theme() -> AudioStreamWAV:
@@ -464,36 +483,36 @@ func _build_classic_theme() -> AudioStreamWAV:
 		1, 0, 2, 3, 1, 0, 2, 0, 1, 0, 2, 3, 1, 0, 0, 0,
 		1, 0, 2, 3, 1, 0, 2, 0, 1, 0, 0, 0, 0, 0, 0, 0,
 	])
-	return _render_chiptune(136.0, 2.0, lead, arp, bass, drums, 0.25, 0.25, 0.23, 0.06, 0.24, 0.06, 2002)
+	return _render_chiptune(BPM_CLASSIC, 2.0, lead, arp, bass, drums, 0.25, 0.25, 0.23, 0.06, 0.24, 0.06, 2002)
 
 
 func _build_balloon_trip_theme() -> AudioStreamWAV:
-	# Calm nocturnal floating theme in D minor (108 BPM, 64 steps, spacious rests & quiet ending)
+	# Frantic, electric race-against-the-sparks 8-bit theme in E minor (164 BPM, 64 steps)
 	var lead: PackedInt32Array = PackedInt32Array([
-		74, 0, 0, 77, 0, 81, 0, 0, 76, 0, 0, 72, 0, 0, 0, 0,
-		77, 0, 0, 81, 0, 84, 0, 0, 79, 0, 77, 0, 0, 0, 0, 0,
-		82, 0, 0, 81, 79, 0, 77, 0, 74, 0, 0, 76, 0, 0, 0, 0,
-		74, 0, 77, 0, 76, 0, 74, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		76, 79, 83, 0, 81, 79, 76, 0, 79, 83, 86, 0, 83, 0, 0, 0,
+		84, 83, 79, 0, 81, 84, 88, 0, 86, 83, 81, 79, 78, 0, 0, 0,
+		88, 0, 86, 83, 81, 0, 79, 76, 81, 84, 83, 81, 79, 0, 76, 0,
+		78, 81, 83, 0, 86, 83, 79, 78, 76, 0, 0, 0, 0, 0, 0, 0,
 	])
 	var arp: PackedInt32Array = PackedInt32Array([
-		0, 0, 65, 0, 0, 69, 0, 0, 0, 0, 64, 0, 0, 65, 0, 0,
-		0, 0, 69, 0, 0, 72, 0, 0, 0, 0, 67, 0, 0, 0, 0, 0,
-		0, 0, 65, 0, 0, 69, 0, 0, 0, 0, 62, 0, 0, 64, 0, 0,
-		0, 0, 65, 0, 0, 64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		0, 64, 67, 71, 0, 67, 64, 0, 0, 67, 71, 74, 0, 71, 0, 0,
+		0, 60, 64, 67, 0, 64, 69, 0, 0, 62, 66, 69, 0, 66, 0, 0,
+		0, 71, 67, 64, 0, 69, 64, 60, 0, 64, 69, 72, 0, 67, 64, 0,
+		0, 59, 63, 66, 0, 66, 63, 59, 0, 64, 0, 0, 0, 0, 0, 0,
 	])
 	var bass: PackedInt32Array = PackedInt32Array([
-		50, 0, 0, 0, 57, 0, 0, 0, 48, 0, 0, 0, 50, 0, 0, 0,
-		53, 0, 0, 0, 60, 0, 0, 0, 48, 0, 0, 0, 50, 0, 0, 0,
-		46, 0, 0, 0, 53, 0, 0, 0, 55, 0, 0, 0, 57, 0, 0, 0,
-		50, 0, 0, 0, 57, 0, 50, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		40, 52, 40, 52, 40, 52, 43, 55, 40, 52, 43, 55, 40, 52, 0, 0,
+		36, 48, 36, 48, 36, 48, 45, 57, 38, 50, 38, 50, 38, 50, 0, 0,
+		40, 52, 43, 55, 45, 57, 43, 55, 45, 57, 48, 60, 43, 55, 40, 52,
+		47, 59, 47, 59, 47, 59, 45, 57, 40, 52, 0, 0, 0, 0, 0, 0,
 	])
 	var drums: PackedInt32Array = PackedInt32Array([
-		1, 0, 0, 3, 0, 0, 0, 0, 1, 0, 0, 3, 0, 0, 0, 0,
-		1, 0, 0, 3, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0,
-		1, 0, 0, 3, 0, 0, 0, 0, 1, 0, 0, 3, 0, 0, 0, 0,
-		1, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+		1, 3, 2, 3, 1, 3, 2, 3, 1, 3, 2, 3, 1, 3, 0, 0,
+		1, 3, 2, 3, 1, 3, 2, 3, 1, 3, 2, 3, 1, 2, 0, 0,
+		1, 3, 2, 3, 1, 3, 2, 3, 1, 3, 2, 3, 1, 3, 2, 3,
+		1, 3, 2, 3, 1, 3, 2, 3, 1, 0, 0, 0, 0, 0, 0, 0,
 	])
-	return _render_chiptune(108.0, 2.0, lead, arp, bass, drums, 0.50, 0.25, 0.20, 0.06, 0.25, 0.04, 3003)
+	return _render_chiptune(BPM_BALLOON_TRIP, 2.0, lead, arp, bass, drums, 0.25, 0.25, 0.26, 0.09, 0.27, 0.085, 3033)
 
 
 func _build_bonus_stage_theme() -> AudioStreamWAV:
@@ -522,7 +541,7 @@ func _build_bonus_stage_theme() -> AudioStreamWAV:
 		1, 0, 2, 3, 1, 0, 2, 0, 1, 0, 2, 3, 1, 0, 0, 0,
 		1, 0, 2, 3, 1, 0, 2, 0, 1, 0, 0, 0, 0, 0, 0, 0,
 	])
-	return _render_chiptune(152.0, 2.0, lead, arp, bass, drums, 0.25, 0.25, 0.23, 0.07, 0.24, 0.06, 4004)
+	return _render_chiptune(BPM_BONUS_STAGE, 2.0, lead, arp, bass, drums, 0.25, 0.25, 0.23, 0.07, 0.24, 0.06, 4004)
 
 
 func _render_chiptune(
