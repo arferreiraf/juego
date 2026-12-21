@@ -1,8 +1,11 @@
 class_name BalloonVisual2D
 extends RefCounted
 
-## Shared procedural drawing helper for glossy retro-modern balloons with specular
-## highlight, tied knot triangle, and smoothly oscillating string.
+## Shared procedural drawing helper for retro-modern glossy teardrop balloons
+## with crisp dark outlines, directional volume shading, double specular highlights,
+## tied bottom knot, and flexible curved string.
+
+const OUTLINE_COLOR: Color = Color("#141824")
 
 
 static func draw_balloon(
@@ -18,69 +21,125 @@ static func draw_balloon(
 	if canvas == null or radius <= 0.05:
 		return
 
-	var rx: float = radius * 0.94
-	var ry: float = radius * 1.08
-	var knot_top: Vector2 = center + Vector2(0.0, ry * 0.94)
-	var knot_bottom: Vector2 = center + Vector2(0.0, ry + maxf(1.2, radius * 0.28))
+	var rx: float = radius * 0.96
+	var ry: float = radius * 1.12
+	var knot_top: Vector2 = center + Vector2(0.0, ry * 0.92)
+	var knot_bottom: Vector2 = center + Vector2(0.0, ry + maxf(1.5, radius * 0.30))
+	var outline_pad: float = clampf(radius * 0.14, 0.75, 1.25)
 
-	# 1. Smoothly oscillating wavy string connecting anchor to balloon knot
-	var string_pts: PackedVector2Array = PackedVector2Array()
-	var segments: int = 7
-	var wave_amp: float = clampf(radius * 0.22, 0.4, 1.6)
-	for i: int in range(segments + 1):
-		var t: float = float(i) / float(segments)
-		var base_pt: Vector2 = anchor.lerp(knot_bottom, t)
-		var envelope: float = sin(t * PI)
-		var wave_x: float = sin(anim_time * 5.2 + phase + t * 4.4) * wave_amp * envelope
-		var drift_x: float = sway_x * 0.45 * envelope
-		string_pts.append(base_pt + Vector2(wave_x + drift_x, 0.0))
-	canvas.draw_polyline(string_pts, Color(0.90, 0.93, 0.98, 0.85), 1.0, false)
+	# 1. Flexible curved string connecting anchor to balloon knot
+	var string_pts: PackedVector2Array = _build_string_points(anchor, knot_bottom, radius, anim_time, phase, sway_x)
+	canvas.draw_polyline(string_pts, Color(0.08, 0.10, 0.16, 0.45), 2.1, false)
+	canvas.draw_polyline(string_pts, Color(0.95, 0.96, 0.99, 0.90), 1.05, false)
 
-	# 2. Balloon knot triangle
-	var knot_half_w: float = maxf(0.9, radius * 0.24)
+	# 2. Outlined bottom knot triangle + collar pinch
+	var knot_half_w: float = maxf(1.0, radius * 0.27)
+	var knot_outline: PackedVector2Array = PackedVector2Array([
+		knot_top + Vector2(0.0, -0.5),
+		knot_bottom + Vector2(-knot_half_w - outline_pad * 0.75, outline_pad * 0.55),
+		knot_bottom + Vector2(knot_half_w + outline_pad * 0.75, outline_pad * 0.55),
+	])
+	canvas.draw_colored_polygon(knot_outline, OUTLINE_COLOR)
+
 	var knot_poly: PackedVector2Array = PackedVector2Array([
 		knot_top,
 		knot_bottom + Vector2(-knot_half_w, 0.0),
 		knot_bottom + Vector2(knot_half_w, 0.0),
 	])
-	canvas.draw_colored_polygon(knot_poly, base_color.darkened(0.26))
+	canvas.draw_colored_polygon(knot_poly, base_color.darkened(0.24))
 
-	# 3. Crisp dark outline silhouette for high contrast over any sky
-	var outline_poly: PackedVector2Array = _build_balloon_polygon(center, rx + 0.85, ry + 0.85, 16)
-	canvas.draw_colored_polygon(outline_poly, base_color.darkened(0.48))
+	# 3. Crisp #141824 outer teardrop silhouette
+	var outline_poly: PackedVector2Array = _build_teardrop_polygon(center, rx + outline_pad, ry + outline_pad, 20)
+	canvas.draw_colored_polygon(outline_poly, OUTLINE_COLOR)
 
-	# 4. Glossy main body
-	var body_poly: PackedVector2Array = _build_balloon_polygon(center, rx, ry, 16)
-	canvas.draw_colored_polygon(body_poly, base_color)
+	# 4. Rich shadowed base body (creates deep right/bottom rim shade naturally)
+	var body_poly: PackedVector2Array = _build_teardrop_polygon(center, rx, ry, 20)
+	canvas.draw_colored_polygon(body_poly, base_color.darkened(0.28))
 
-	# 5. Subtle upper-left lit dome & lower-right shade for 3D roundness
-	var sheen_center: Vector2 = center + Vector2(-rx * 0.16, -ry * 0.16)
-	var sheen_poly: PackedVector2Array = _build_balloon_polygon(sheen_center, rx * 0.66, ry * 0.66, 12)
-	var sheen_color: Color = base_color.lightened(0.20)
-	sheen_color.a = 0.55
-	canvas.draw_colored_polygon(sheen_poly, sheen_color)
+	# 5. Primary lit body offset slightly toward upper-left light source
+	var main_center: Vector2 = center + Vector2(-rx * 0.09, -ry * 0.07)
+	var main_poly: PackedVector2Array = _build_teardrop_polygon(main_center, rx * 0.89, ry * 0.90, 18)
+	canvas.draw_colored_polygon(main_poly, base_color)
 
-	# 6. White specular highlight + tiny glint dot
-	var spec_center: Vector2 = center + Vector2(-rx * 0.34, -ry * 0.34)
-	var spec_rx: float = maxf(0.6, radius * 0.24)
-	var spec_ry: float = maxf(0.8, radius * 0.34)
-	var spec_poly: PackedVector2Array = _build_tilted_ellipse(spec_center, spec_rx, spec_ry, -0.45, 10)
-	canvas.draw_colored_polygon(spec_poly, Color(1.0, 1.0, 1.0, 0.88))
+	# 6. Upper-left soft dome highlight for glossy latex curvature
+	var dome_center: Vector2 = center + Vector2(-rx * 0.19, -ry * 0.21)
+	var dome_poly: PackedVector2Array = _build_teardrop_polygon(dome_center, rx * 0.58, ry * 0.56, 14)
+	var dome_color: Color = base_color.lightened(0.26)
+	dome_color.a = 0.62
+	canvas.draw_colored_polygon(dome_poly, dome_color)
 
-	if radius >= 3.2:
-		var glint_pos: Vector2 = center + Vector2(-rx * 0.46, -ry * 0.02)
-		canvas.draw_circle(glint_pos, maxf(0.55, radius * 0.11), Color(1.0, 1.0, 1.0, 0.72))
+	# 7. Subtle reflected bounce light crescent along lower-right curve
+	if radius >= 3.5:
+		var bounce_color: Color = base_color.lightened(0.32)
+		bounce_color.a = 0.34
+		canvas.draw_arc(
+			center + Vector2(rx * 0.04, ry * 0.05),
+			radius * 0.76,
+			0.25,
+			1.18,
+			8,
+			bounce_color,
+			maxf(0.8, radius * 0.14)
+		)
+
+	# 8. Double specular highlight: primary glossy bean + secondary glint dot
+	var spec_center: Vector2 = center + Vector2(-rx * 0.36, -ry * 0.36)
+	var spec_rx: float = maxf(0.65, radius * 0.24)
+	var spec_ry: float = maxf(0.9, radius * 0.36)
+	var spec_poly: PackedVector2Array = _build_tilted_ellipse(spec_center, spec_rx, spec_ry, -0.52, 12)
+	canvas.draw_colored_polygon(spec_poly, Color(1.0, 1.0, 1.0, 0.92))
+
+	if radius >= 2.8:
+		var glint_pos: Vector2 = center + Vector2(-rx * 0.50, -ry * 0.04)
+		var glint_r: float = maxf(0.55, radius * 0.12)
+		canvas.draw_circle(glint_pos, glint_r, Color(1.0, 1.0, 1.0, 0.80))
+
+	# 9. Tiny dark collar tie band where balloon meets knot
+	var collar_w: float = maxf(0.85, radius * 0.22)
+	canvas.draw_line(
+		knot_top + Vector2(-collar_w, 0.2),
+		knot_top + Vector2(collar_w, 0.2),
+		OUTLINE_COLOR,
+		maxf(0.9, radius * 0.14)
+	)
 
 
-static func _build_balloon_polygon(center: Vector2, rx: float, ry: float, steps: int) -> PackedVector2Array:
+static func _build_string_points(
+	anchor: Vector2,
+	knot_bottom: Vector2,
+	radius: float,
+	anim_time: float,
+	phase: float,
+	sway_x: float
+) -> PackedVector2Array:
+	var pts: PackedVector2Array = PackedVector2Array()
+	var segments: int = 8
+	var wave_amp: float = clampf(radius * 0.20, 0.4, 1.65)
+	var mid_ctrl: Vector2 = anchor.lerp(knot_bottom, 0.5) + Vector2(sway_x * 0.75, 0.0)
+	for i: int in range(segments + 1):
+		var t: float = float(i) / float(segments)
+		var omt: float = 1.0 - t
+		var curve_pt: Vector2 = (omt * omt) * anchor + (2.0 * omt * t) * mid_ctrl + (t * t) * knot_bottom
+		var envelope: float = sin(t * PI)
+		var wave_x: float = sin(anim_time * 5.0 + phase + t * 4.2) * wave_amp * envelope
+		pts.append(curve_pt + Vector2(wave_x, 0.0))
+	return pts
+
+
+static func _build_teardrop_polygon(center: Vector2, rx: float, ry: float, steps: int) -> PackedVector2Array:
 	var pts: PackedVector2Array = PackedVector2Array()
 	for i: int in range(steps):
 		var angle: float = (float(i) / float(steps)) * TAU
 		var cos_a: float = cos(angle)
 		var sin_a: float = sin(angle)
-		# Taper slightly toward the bottom knot for an authentic balloon silhouette
-		var bottom_taper: float = 1.0 - maxf(0.0, sin_a) * 0.12
-		pts.append(center + Vector2(cos_a * rx * bottom_taper, sin_a * ry))
+		# Fuller dome above the equator and graceful teardrop taper toward the knot
+		var width_mod: float = 1.0
+		if sin_a > 0.0:
+			width_mod = 1.0 - pow(sin_a, 1.35) * 0.24
+		else:
+			width_mod = 1.0 + (-sin_a) * 0.05
+		var y_stretch: float = ry * (1.03 if sin_a > 0.0 else 0.97)
+		pts.append(center + Vector2(cos_a * rx * width_mod, sin_a * y_stretch))
 	return pts
 
 

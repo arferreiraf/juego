@@ -251,3 +251,161 @@ func test_player_scarf_reacts_to_velocity_and_screen_wrap_mirrors() -> void:
 		visual.queue_redraw()
 		await wait_process_frames(1)
 
+
+func test_scenery_backdrop_coverage_themes_scroll_and_slow_mo() -> void:
+	var backdrop: SceneryBackdrop2D = SceneryBackdrop2D.new()
+	add_child_autofree(backdrop)
+
+	# Full ultrawide horizontal coverage bounds [-360, 1000]
+	var bounds: Vector2 = backdrop.get_coverage_bounds()
+	assert_almost_eq(bounds.x, -360.0, 0.001, "Coverage min X must be -360.0")
+	assert_almost_eq(bounds.y, 1000.0, 0.001, "Coverage max X must be 1000.0")
+	assert_almost_eq(SceneryBackdrop2D.COVERAGE_MIN_X, -360.0, 0.001)
+	assert_almost_eq(SceneryBackdrop2D.COVERAGE_MAX_X, 1000.0, 0.001)
+
+	# Configure from all 6 catalog levels (covering day, sunset, night, storm)
+	var levels: Array[LevelDefinition] = LevelCatalog.get_all_levels()
+	assert_eq(levels.size(), 6, "LevelCatalog should expose 6 levels")
+	var seen_themes: Array[StringName] = []
+	for lvl: LevelDefinition in levels:
+		backdrop.configure_from_level(lvl)
+		assert_eq(backdrop.get_theme(), lvl.atmosphere_theme)
+		assert_eq(backdrop.get_sky_top_color(), lvl.sky_top_color)
+		assert_eq(backdrop.get_sky_bottom_color(), lvl.sky_bottom_color)
+		if not seen_themes.has(lvl.atmosphere_theme):
+			seen_themes.append(lvl.atmosphere_theme)
+		backdrop._process(0.15)
+		await wait_process_frames(1)
+
+	assert_true(seen_themes.has(&"day"), "Catalog should exercise day theme")
+	assert_true(seen_themes.has(&"sunset"), "Catalog should exercise sunset theme")
+	assert_true(seen_themes.has(&"night"), "Catalog should exercise night theme")
+	assert_true(seen_themes.has(&"storm"), "Catalog should exercise storm theme")
+
+	# Null level fallback should remain safe
+	backdrop.configure_from_level(null)
+	assert_eq(backdrop.get_theme(), &"day")
+
+	# Custom scrolling configuration, slow-mo tint, and wrap guide toggle
+	backdrop.configure_custom(&"storm", Color(0.05, 0.08, 0.16), Color(0.12, 0.24, 0.30), true, false)
+	assert_eq(backdrop.get_theme(), &"storm")
+	assert_true(backdrop.is_scrolling())
+	assert_false(backdrop.are_wrap_guides_visible())
+
+	backdrop.set_scroll_offset(425.0)
+	assert_almost_eq(backdrop.get_scroll_offset(), 425.0, 0.001)
+
+	backdrop.set_slow_mo_tint(true)
+	assert_true(backdrop.is_slow_mo_tint_active())
+
+	backdrop.set_wrap_guides_visible(true)
+	assert_true(backdrop.are_wrap_guides_visible(), "Explicit wrap guide setter should enable guides")
+
+	# Advance storm timer past lightning trigger to exercise bolt + flash drawing
+	backdrop._process(4.0)
+	await wait_process_frames(1)
+
+	backdrop.set_slow_mo_tint(false)
+	backdrop.set_wrap_guides_visible(false)
+	assert_false(backdrop.is_slow_mo_tint_active())
+	assert_false(backdrop.are_wrap_guides_visible())
+	await wait_process_frames(1)
+
+
+func test_platform_visual_configuration_themes_and_zero_colliders() -> void:
+	var plat_vis: PlatformVisual2D = PlatformVisual2D.new()
+	add_child_autofree(plat_vis)
+
+	# Null canvas safety for static helper
+	PlatformVisual2D.draw_island_platform(null, Rect2(10.0, 100.0, 80.0, 16.0), Color.BROWN, Color.GREEN, &"day", 0)
+
+	var sample_rects: Array[Rect2] = [
+		Rect2(0.0, 316.0, 144.0, 24.0),
+		Rect2(496.0, 316.0, 144.0, 24.0),
+		Rect2(220.0, 224.0, 200.0, 18.0),
+		Rect2(92.0, 128.0, 104.0, 16.0),
+	]
+	var themes: Array[StringName] = [&"day", &"sunset", &"night", &"storm"]
+	var body_colors: Array[Color] = [
+		Color(0.42, 0.27, 0.18),
+		Color(0.46, 0.22, 0.20),
+		Color(0.22, 0.25, 0.36),
+		Color(0.74, 0.80, 0.88), # High-luminance marble/stone variant
+	]
+	var top_colors: Array[Color] = [
+		Color(0.24, 0.74, 0.36),
+		Color(0.94, 0.64, 0.30),
+		Color(0.36, 0.72, 0.86),
+		Color(0.28, 0.84, 0.92),
+	]
+
+	for i: int in range(themes.size()):
+		plat_vis.configure_platforms(sample_rects, body_colors[i], top_colors[i], themes[i])
+		assert_eq(plat_vis.get_platform_count(), sample_rects.size())
+		assert_eq(plat_vis.get_theme(), themes[i])
+		assert_eq(plat_vis.get_child_count(), 0, "PlatformVisual2D must stay visual-only with zero child colliders")
+		await wait_process_frames(1)
+
+
+func test_upgraded_character_art_expressions_tiers_and_water_coverage() -> void:
+	# Exercise both P1 & P2 palettes and all 5 facial expressions through redraw
+	var pv: PlayerVisual = PlayerVisual.new()
+	add_child_autofree(pv)
+	for p_idx: int in [1, 2]:
+		pv.player_index = p_idx
+		assert_eq(pv.get_badge_text(), "P1" if p_idx == 1 else "P2")
+		pv.velocity = Vector2(95.0, -40.0)
+		pv.facing_dir = 1.0 if p_idx == 1 else -1.0
+
+		pv.balloon_count = 2
+		pv.flap_timer = 0.0
+		pv.victory_timer = 0.0
+		assert_eq(pv.current_expression, PlayerVisual.FaceExpression.HAPPY)
+		await wait_process_frames(1)
+
+		pv.trigger_flap(0.16)
+		assert_eq(pv.current_expression, PlayerVisual.FaceExpression.EFFORT)
+		await wait_process_frames(1)
+
+		pv.flap_timer = 0.0
+		pv.balloon_count = 1
+		assert_eq(pv.current_expression, PlayerVisual.FaceExpression.NERVOUS)
+		await wait_process_frames(1)
+
+		pv.trigger_victory(0.6)
+		assert_eq(pv.current_expression, PlayerVisual.FaceExpression.VICTORY)
+		await wait_process_frames(1)
+
+		pv.balloon_count = 0
+		assert_eq(pv.current_expression, PlayerVisual.FaceExpression.PANIC)
+		await wait_process_frames(1)
+
+	# Exercise all 3 EnemyVisual tiers across all 5 states & verify upgraded theme palettes
+	var ev: EnemyVisual = EnemyVisual.new()
+	add_child_autofree(ev)
+	var states: Array[StringName] = [&"INFLATE", &"FLY", &"PARACHUTE", &"LANDED", &"DEFEATED"]
+	for t: int in [1, 2, 3]:
+		ev.tier = t
+		ev.inflate_progress = 0.6
+		for st: StringName in states:
+			ev.state_name = st
+			ev.facing_dir = -1.0 if (t == 2) else 1.0
+			ev.queue_redraw()
+			await wait_process_frames(1)
+
+	# Tier 1 teal/green, Tier 2 crimson, Tier 3 purple-gold checks
+	ev.tier = 1
+	var t1_col: Color = ev.get_body_color()
+	assert_gt(t1_col.g, t1_col.r, "Tier 1 scout should have teal/green dominant plumage")
+	ev.tier = 2
+	var t2_col: Color = ev.get_body_color()
+	assert_gt(t2_col.r, t2_col.g, "Tier 2 ace should have crimson dominant plumage")
+	ev.tier = 3
+	var t3_col: Color = ev.get_body_color()
+	assert_gt(t3_col.b, t3_col.g, "Tier 3 baron should have purple/violet dominant plumage")
+
+	# WaterZone extended horizontal visual bounds
+	assert_almost_eq(WaterZone.WATER_VISUAL_MIN_X, -360.0, 0.001)
+	assert_almost_eq(WaterZone.WATER_VISUAL_MAX_X, 1000.0, 0.001)
+
+

@@ -6,6 +6,9 @@ extends Node2D
 enum FishPhase { IDLE, TELEGRAPH, LUNGE }
 
 const WATER_SURFACE_Y: float = 336.0
+const WATER_VISUAL_MIN_X: float = -360.0
+const WATER_VISUAL_MAX_X: float = 1000.0
+const WATER_VISUAL_WIDTH: float = WATER_VISUAL_MAX_X - WATER_VISUAL_MIN_X
 const FISH_BASE_Y: float = 354.0
 const FISH_LEAP_HEIGHT: float = 62.0
 
@@ -194,27 +197,135 @@ func _on_hover_body_exited(body: Node2D) -> void:
 
 
 func _draw() -> void:
-	# Giant fish leaps behind the foreground water wave crest
+	# 1. Back translucent wave band across [-360, 1000] (behind leaping Giant Fish)
+	_draw_wave_band(
+		WATER_SURFACE_Y - 1.8,
+		2.0,
+		2.8,
+		0.022,
+		0.7,
+		Color(0.09, 0.34, 0.68, 0.78),
+		Color(0.46, 0.84, 1.0, 0.45),
+		1.4
+	)
+
+	# 2. Giant fish leaps cleanly between back and foreground wave bands
 	if _fish_phase == FishPhase.LUNGE:
 		_draw_giant_fish()
 
-	# Water body
-	draw_rect(Rect2(0.0, WATER_SURFACE_Y, 640.0, 28.0), Color(0.07, 0.25, 0.58, 0.92))
+	# 3. Deep ocean base gradient body across [-360, 1000]
+	draw_rect(Rect2(WATER_VISUAL_MIN_X, WATER_SURFACE_Y + 2.0, WATER_VISUAL_WIDTH, 42.0), Color(0.04, 0.16, 0.42, 0.96))
+	draw_rect(Rect2(WATER_VISUAL_MIN_X, WATER_SURFACE_Y + 14.0, WATER_VISUAL_WIDTH, 30.0), Color(0.03, 0.11, 0.32, 0.96))
 
-	# Animated wave crest
-	var points: PackedVector2Array = PackedVector2Array()
-	for i: int in range(33):
-		var x: float = float(i) * 20.0
-		var y: float = WATER_SURFACE_Y + sin(_wave_time * 4.2 + float(i) * 0.6) * 2.5
-		points.append(Vector2(x, y))
-	draw_polyline(points, Color(0.35, 0.78, 1.0), 2.5)
+	# 4. Mid phase-shifted wave band across [-360, 1000]
+	_draw_wave_band(
+		WATER_SURFACE_Y + 1.5,
+		2.5,
+		3.7,
+		0.030,
+		2.1,
+		Color(0.06, 0.24, 0.56, 0.90),
+		Color(0.32, 0.76, 0.98, 0.72),
+		1.8
+	)
 
-	# Agitated telegraph bubbles & expanding ripple rings at locked X
+	# 5. Foreground vibrant wave band with animated white foam crests
+	_draw_foreground_wave_and_foam()
+
+	# 6. Gentle animated underwater reflections & caustic shimmer lines
+	_draw_water_reflections()
+
+	# 7. Agitated telegraph bubbles & expanding ripple rings at locked X
 	if _fish_phase == FishPhase.TELEGRAPH:
 		_draw_fish_telegraph()
 
-	# Splash droplets from lunge breach, re-entry, and surface hits
+	# 8. Splash droplets from lunge breach, re-entry, and surface hits
 	_draw_splash_droplets()
+
+
+func _draw_wave_band(
+	base_y: float,
+	amp: float,
+	speed: float,
+	freq: float,
+	phase: float,
+	fill_color: Color,
+	crest_color: Color,
+	crest_width: float
+) -> void:
+	var step_x: float = 20.0
+	var count: int = int(WATER_VISUAL_WIDTH / step_x)
+	var crest_pts: PackedVector2Array = PackedVector2Array()
+	var poly_pts: PackedVector2Array = PackedVector2Array()
+
+	for i: int in range(count + 1):
+		var x: float = WATER_VISUAL_MIN_X + float(i) * step_x
+		var y: float = base_y + sin(_wave_time * speed + x * freq + phase) * amp
+		var pt: Vector2 = Vector2(x, y)
+		crest_pts.append(pt)
+		poly_pts.append(pt)
+
+	poly_pts.append(Vector2(WATER_VISUAL_MAX_X, WATER_SURFACE_Y + 44.0))
+	poly_pts.append(Vector2(WATER_VISUAL_MIN_X, WATER_SURFACE_Y + 44.0))
+	draw_colored_polygon(poly_pts, fill_color)
+	draw_polyline(crest_pts, crest_color, crest_width, false)
+
+
+func _draw_foreground_wave_and_foam() -> void:
+	var step_x: float = 16.0
+	var count: int = int(WATER_VISUAL_WIDTH / step_x)
+	var crest_pts: PackedVector2Array = PackedVector2Array()
+	var poly_pts: PackedVector2Array = PackedVector2Array()
+
+	for i: int in range(count + 1):
+		var x: float = WATER_VISUAL_MIN_X + float(i) * step_x
+		var primary: float = sin(_wave_time * 4.2 + x * 0.032) * 2.5
+		var secondary: float = cos(_wave_time * 2.7 - x * 0.019) * 1.1
+		var y: float = WATER_SURFACE_Y + 3.8 + primary + secondary
+		var pt: Vector2 = Vector2(x, y)
+		crest_pts.append(pt)
+		poly_pts.append(pt)
+
+	poly_pts.append(Vector2(WATER_VISUAL_MAX_X, WATER_SURFACE_Y + 44.0))
+	poly_pts.append(Vector2(WATER_VISUAL_MIN_X, WATER_SURFACE_Y + 44.0))
+	draw_colored_polygon(poly_pts, Color(0.06, 0.22, 0.52, 0.88))
+
+	# Crisp dark contour + vibrant cyan-white wave crest line
+	draw_polyline(crest_pts, Color(0.08, 0.10, 0.16, 0.55), 3.6, false)
+	draw_polyline(crest_pts, Color(0.42, 0.84, 1.0, 0.94), 2.3, false)
+
+	# Animated bright white foam caps riding wave peaks across [-360, 1000]
+	for i: int in range(1, crest_pts.size() - 1):
+		var prev_y: float = crest_pts[i - 1].y
+		var curr_pt: Vector2 = crest_pts[i]
+		var next_y: float = crest_pts[i + 1].y
+		if curr_pt.y <= prev_y and curr_pt.y <= next_y:
+			var foam_w: float = 7.5 + 3.0 * sin(_wave_time * 3.8 + curr_pt.x * 0.05)
+			draw_line(
+				curr_pt + Vector2(-foam_w, -0.4),
+				curr_pt + Vector2(foam_w, -0.4),
+				Color(0.95, 0.99, 1.0, 0.92),
+				2.0
+			)
+			draw_circle(curr_pt + Vector2(foam_w + 3.5, 0.8), 1.25, Color(0.92, 0.98, 1.0, 0.72))
+
+
+func _draw_water_reflections() -> void:
+	# Soft drifting reflection glints across [-360, 1000]
+	var shimmer_count: int = 34
+	for i: int in range(shimmer_count):
+		var frac: float = float(i) / float(shimmer_count)
+		var base_x: float = lerpf(WATER_VISUAL_MIN_X + 12.0, WATER_VISUAL_MAX_X - 12.0, frac)
+		var drift_x: float = sin(_wave_time * 1.9 + float(i) * 1.6) * 12.0
+		var y_row: float = WATER_SURFACE_Y + 9.5 + fmod(float(i) * 5.3, 14.5)
+		var half_len: float = 8.0 + 7.0 * (0.5 + 0.5 * sin(_wave_time * 3.1 + float(i) * 2.1))
+		var alpha: float = 0.16 + 0.24 * (0.5 + 0.5 * sin(_wave_time * 2.5 + float(i) * 1.3))
+		draw_line(
+			Vector2(base_x + drift_x - half_len, y_row),
+			Vector2(base_x + drift_x + half_len, y_row),
+			Color(0.68, 0.94, 1.0, alpha),
+			1.4
+		)
 
 
 func _draw_fish_telegraph() -> void:

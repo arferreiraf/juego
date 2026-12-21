@@ -1,10 +1,14 @@
 class_name PlayerVisual
 extends Node2D
 
-## Procedural retro-modern aviator with dynamic scarf, flapping arms, boots,
-## 5 facial expressions, and glossy balloons via BalloonVisual2D.
+## Detailed retro-modern aviator (~1.25x visual presence) with crisp #141824 outlines,
+## specular helmet & metallic reflective goggles, multi-segment trailing scarf,
+## fluid flapping arms, belted flight jacket & boots, 5 facial expressions,
+## and glossy balloons via BalloonVisual2D.
 
 enum FaceExpression { HAPPY, EFFORT, NERVOUS, VICTORY, PANIC }
+
+const OUTLINE_COLOR: Color = Color("#141824")
 
 const P1_BALLOON_COLOR: Color = Color("#FA4757")
 const P1_HELMET_COLOR: Color = Color("#FA4757")
@@ -114,9 +118,9 @@ func _process(delta: float) -> void:
 
 func _update_scarf_sway(delta: float) -> void:
 	var dir_sign: float = 1.0 if facing_dir >= 0.0 else -1.0
-	var idle_x: float = -dir_sign * 6.5
-	var target_x: float = clampf(idle_x - velocity.x * 0.075, -13.0, 13.0)
-	var target_y: float = clampf(1.5 - velocity.y * 0.05, -7.5, 8.0)
+	var idle_x: float = -dir_sign * 7.5
+	var target_x: float = clampf(idle_x - velocity.x * 0.08, -15.0, 15.0)
+	var target_y: float = clampf(1.8 - velocity.y * 0.055, -8.5, 9.0)
 	var target: Vector2 = Vector2(target_x, target_y)
 	var blend: float = clampf(delta * 12.0, 0.0, 1.0)
 	scarf_sway = scarf_sway.lerp(target, blend)
@@ -130,287 +134,515 @@ func _draw() -> void:
 	var primary_balloon: Color = get_balloon_color()
 	var suit_color: Color = get_suit_color()
 	var suit_dark: Color = suit_color.darkened(0.32)
+	var suit_light: Color = suit_color.lightened(0.22)
 	var scarf_color: Color = get_scarf_color()
 	var helmet_color: Color = get_helmet_color()
-	var helmet_trim: Color = Color(0.98, 0.94, 0.82)
-	var goggle_lens: Color = Color(0.98, 0.92, 0.45) if player_index == 1 else Color(0.68, 1.0, 0.72)
-	var skin_color: Color = Color(0.98, 0.83, 0.68)
-	var boot_color: Color = Color(0.34, 0.20, 0.12)
-	var outline_color: Color = Color(0.10, 0.11, 0.18)
+	var helmet_trim: Color = Color("#FFF4D6")
+	var goggle_lens: Color = Color("#FFE359") if player_index == 1 else Color("#7CFFB2")
+	var skin_color: Color = Color("#FFD6B3")
+	var skin_shade: Color = Color("#E8AE85")
+	var boot_color: Color = Color("#633B22")
+	var leather_color: Color = Color("#462818")
+	var outline_color: Color = OUTLINE_COLOR
 
-	# 1. Balloons (rendered via shared BalloonVisual2D helper)
-	var vel_sway_x: float = clampf(-velocity.x * 0.03, -3.5, 3.5)
+	# 1. Balloons rendered via BalloonVisual2D (~1.2x presence, centered on hurtbox)
+	var vel_sway_x: float = clampf(-velocity.x * 0.032, -4.0, 4.0)
 	if balloon_count >= 1:
-		var bob1: float = sin(anim_time * 4.5) * 1.4
-		var b1_pos: Vector2 = Vector2(-5.5 + vel_sway_x * 0.5, -18.5 + bob1) if balloon_count == 2 else Vector2(vel_sway_x * 0.5, -19.5 + bob1)
-		var b1_anchor: Vector2 = Vector2(-2.0, -6.5) if balloon_count == 2 else Vector2(0.0, -6.5)
-		BalloonVisual2D.draw_balloon(self, b1_anchor, b1_pos, 6.5, primary_balloon, anim_time, 0.0, vel_sway_x)
+		var bob1: float = sin(anim_time * 4.5) * 1.5
+		var b1_pos: Vector2 = Vector2(-6.4 + vel_sway_x * 0.5, -21.0 + bob1) if balloon_count == 2 else Vector2(vel_sway_x * 0.5, -22.2 + bob1)
+		var b1_anchor: Vector2 = Vector2(-2.4, -7.2) if balloon_count == 2 else Vector2(0.0, -7.2)
+		BalloonVisual2D.draw_balloon(self, b1_anchor, b1_pos, 7.6, primary_balloon, anim_time, 0.0, vel_sway_x)
 	if balloon_count >= 2:
-		var bob2: float = sin(anim_time * 4.5 + 1.4) * 1.4
-		var b2_pos: Vector2 = Vector2(5.5 + vel_sway_x * 0.5, -18.5 + bob2)
-		var b2_anchor: Vector2 = Vector2(2.0, -6.5)
-		BalloonVisual2D.draw_balloon(self, b2_anchor, b2_pos, 6.5, primary_balloon.lightened(0.10), anim_time, 1.4, vel_sway_x)
+		var bob2: float = sin(anim_time * 4.5 + 1.4) * 1.5
+		var b2_pos: Vector2 = Vector2(6.4 + vel_sway_x * 0.5, -21.0 + bob2)
+		var b2_anchor: Vector2 = Vector2(2.4, -7.2)
+		BalloonVisual2D.draw_balloon(self, b2_anchor, b2_pos, 7.6, primary_balloon.lightened(0.10), anim_time, 1.4, vel_sway_x)
 
-	# 2. Dynamic trailing scarf behind body
-	_draw_scarf(dir, scarf_color)
+	# 2. Articulated multi-segment trailing scarf behind torso
+	_draw_articulated_scarf(dir, scarf_color, outline_color)
 
-	# 3. Flapping arms (back & front)
-	_draw_arms(dir, suit_color, skin_color, outline_color)
+	# 3. Back flapping arm/wing (drawn behind torso for clean depth)
+	_draw_arms(dir, suit_color, suit_light, skin_color, outline_color, true)
 
-	# 4. Aviator torso / jumpsuit + harness straps + belt
-	draw_rect(Rect2(-5.8, -5.8, 11.6, 11.6), outline_color)
-	draw_rect(Rect2(-5.0, -5.0, 10.0, 10.0), suit_color)
-	# Harness straps
-	draw_line(Vector2(-2.5, -5.0), Vector2(-2.5, 2.5), Color(0.92, 0.86, 0.72), 1.4)
-	draw_line(Vector2(2.5, -5.0), Vector2(2.5, 2.5), Color(0.92, 0.86, 0.72), 1.4)
-	# Belt & brass buckle
-	draw_rect(Rect2(-5.0, 2.0, 10.0, 2.0), suit_dark)
-	draw_rect(Rect2(-1.5, 1.8, 3.0, 2.4), Color(0.98, 0.82, 0.28))
-
-	# 5. Scarf collar wrap around neck
-	draw_rect(Rect2(-5.0, -6.2, 10.0, 2.4), scarf_color)
-	draw_line(Vector2(-4.5, -4.0), Vector2(4.5, -4.0), scarf_color.darkened(0.28), 1.0)
-
-	# 6. Boots / feet (kick playfully when flapping or panicking)
+	# 4. Chunky aviator boots (drawn just under jacket hem)
 	_draw_boots(dir, boot_color, outline_color)
 
-	# 7. Head, helmet, goggles, and facial expression
-	draw_rect(Rect2(-4.8, -11.8, 9.6, 6.8), outline_color)
-	draw_rect(Rect2(-4.0, -11.0, 8.0, 5.6), skin_color)
+	# 5. Rounded belted flight jacket & harness straps
+	_draw_flight_jacket(dir, suit_color, suit_dark, suit_light, leather_color, outline_color)
 
-	# Leather aviator helmet dome + ear flap
-	var helmet_poly: PackedVector2Array = PackedVector2Array([
-		Vector2(-5.2, -9.2),
-		Vector2(-4.8, -12.6),
-		Vector2(-2.2, -13.8),
-		Vector2(2.2, -13.8),
-		Vector2(4.8, -12.6),
-		Vector2(5.2, -9.2),
-		Vector2(4.2, -9.8),
-		Vector2(-4.2, -9.8),
-	])
-	draw_colored_polygon(helmet_poly, helmet_color)
-	draw_line(Vector2(-4.6, -9.6), Vector2(4.6, -9.6), helmet_trim, 1.2)
-	# Back ear flap
-	var flap_x: float = -5.2 if dir >= 0.0 else 3.4
-	draw_rect(Rect2(flap_x, -9.6, 1.8, 3.2), helmet_color.darkened(0.16))
+	# 6. Front flapping arm/wing (subtle motion swoosh when flapping)
+	_draw_arms(dir, suit_color, suit_light, skin_color, outline_color, false)
 
-	# Aviator goggles on helmet brow
-	var g_offset: float = 1.2 * dir
-	draw_line(Vector2(-4.8, -11.4), Vector2(4.8, -11.4), Color(0.24, 0.22, 0.28), 1.4)
-	draw_circle(Vector2(-1.2 + g_offset, -11.4), 2.1, Color(0.84, 0.72, 0.36))
-	draw_circle(Vector2(-1.2 + g_offset, -11.4), 1.4, goggle_lens)
-	draw_circle(Vector2(-1.6 + g_offset, -11.8), 0.5, Color(1.0, 1.0, 1.0, 0.9))
-	draw_circle(Vector2(2.2 + g_offset, -11.4), 2.1, Color(0.84, 0.72, 0.36))
-	draw_circle(Vector2(2.2 + g_offset, -11.4), 1.4, goggle_lens)
-	draw_circle(Vector2(1.8 + g_offset, -11.8), 0.5, Color(1.0, 1.0, 1.0, 0.9))
+	# 7. Cozy wrapped neck scarf collar
+	_draw_scarf_collar(scarf_color, outline_color)
 
-	# 8. Expression (eyes, mouth, sweat drop, victory sparkles)
+	# 8. Head, rounded specular aviator helmet, ear flaps & metallic goggles
+	_draw_head_and_helmet(dir, skin_color, skin_shade, helmet_color, helmet_trim, goggle_lens, outline_color)
+
+	# 9. Expressive brows, eyes, mouth, sweat drop & victory sparkles
 	_draw_expression(dir, outline_color)
 
-	# 9. Subtle P1 / P2 badge indicator above balloons or head
+	# 10. Crisp P1 / P2 badge indicator above balloons or helmet
 	_draw_player_badge(primary_balloon, scarf_color)
 
 
-func _draw_scarf(dir: float, scarf_color: Color) -> void:
-	var anchor: Vector2 = Vector2(-dir * 3.0, -5.0)
-	var speed_factor: float = clampf(velocity.length() / 120.0, 0.35, 1.5)
-	var flutter_1: float = sin(anim_time * 12.0) * 1.4 * speed_factor
-	var flutter_2: float = sin(anim_time * 12.0 - 1.3) * 2.1 * speed_factor
-	var mid_pt: Vector2 = anchor + scarf_sway * 0.55 + Vector2(0.0, flutter_1)
-	var tip_pt: Vector2 = anchor + scarf_sway + Vector2(0.0, flutter_2)
+func _draw_articulated_scarf(dir: float, scarf_color: Color, outline_color: Color) -> void:
+	var anchor: Vector2 = Vector2(-dir * 3.8, -5.8)
+	var speed_factor: float = clampf(velocity.length() / 115.0, 0.4, 1.6)
+	var seg_count: int = 4
+	var spine: PackedVector2Array = PackedVector2Array()
+	for i: int in range(seg_count + 1):
+		var t: float = float(i) / float(seg_count)
+		var wave_y: float = sin(anim_time * 12.5 - t * 3.4) * (2.6 * t) * speed_factor
+		var wave_x: float = cos(anim_time * 9.0 - t * 2.2) * (0.9 * t) * speed_factor
+		var pt: Vector2 = anchor if i == 0 else anchor + scarf_sway * (0.28 + 0.96 * t) + Vector2(wave_x, wave_y)
+		spine.append(pt)
 
-	var pts: PackedVector2Array = PackedVector2Array([anchor, mid_pt, tip_pt])
-	draw_polyline(pts, scarf_color.darkened(0.32), 3.6, false)
-	draw_polyline(pts, scarf_color, 2.4, false)
-	# Striped accent near scarf tail
-	var stripe_pt: Vector2 = mid_pt.lerp(tip_pt, 0.68)
-	draw_circle(stripe_pt, 1.1, Color(1.0, 0.96, 0.85, 0.9))
+	# Articulated tapered multi-segment scarf with crisp #141824 outline (guaranteed triangulation-safe)
+	var scarf_dark: Color = scarf_color.darkened(0.24)
+	var scarf_light: Color = scarf_color.lightened(0.24)
+
+	# Pass 1: Outer dark outline segments + rounded joints
+	for i: int in range(seg_count):
+		var t: float = float(i) / float(seg_count)
+		var width_out: float = lerpf(6.0, 3.6, t)
+		draw_line(spine[i], spine[i + 1], outline_color, width_out)
+		draw_circle(spine[i + 1], width_out * 0.5, outline_color)
+
+	# Pass 2: Shaded under-layer along the ribbon
+	for i: int in range(seg_count):
+		var t: float = float(i) / float(seg_count)
+		var width_fill: float = lerpf(4.0, 2.0, t)
+		draw_line(spine[i] + Vector2(0.0, 0.55), spine[i + 1] + Vector2(0.0, 0.55), scarf_dark, width_fill)
+
+	# Pass 3: Bright main scarf fill + upper highlight edge
+	for i: int in range(seg_count):
+		var t: float = float(i) / float(seg_count)
+		var width_fill: float = lerpf(3.6, 1.8, t)
+		draw_line(spine[i], spine[i + 1], scarf_color, width_fill)
+		draw_circle(spine[i + 1], width_fill * 0.5, scarf_color)
+	draw_line(spine[0] + Vector2(0.0, -0.7), spine[2] + Vector2(0.0, -0.7), scarf_light, 0.95)
+
+	# Bright tail accent stripes & fluttering fringe notch
+	var stripe_a: Vector2 = spine[2].lerp(spine[3], 0.55)
+	var stripe_b: Vector2 = spine[3].lerp(spine[4], 0.45)
+	draw_circle(stripe_a, 1.25, Color("#FFF7E0"))
+	draw_circle(stripe_b, 1.0, scarf_light)
 
 
-func _draw_arms(dir: float, suit_color: Color, skin_color: Color, outline_color: Color) -> void:
-	var arm_tip_y: float = 1.2 + sin(anim_time * 4.0) * 0.6
-	var arm_reach: float = 9.2
+func _draw_flight_jacket(
+	dir: float,
+	suit_color: Color,
+	suit_dark: Color,
+	suit_light: Color,
+	leather_color: Color,
+	outline_color: Color
+) -> void:
+	# Rounded trapezoidal aviator torso (~1.25x presence: 13.6w x 12.6h)
+	var outer_torso: PackedVector2Array = _build_rounded_rect_poly(Rect2(-6.8, -6.2, 13.6, 12.6), 2.8)
+	var inner_torso: PackedVector2Array = _build_rounded_rect_poly(Rect2(-5.7, -5.2, 11.4, 10.6), 2.2)
+	draw_colored_polygon(outer_torso, outline_color)
+	draw_colored_polygon(inner_torso, suit_color)
+
+	# Side directional shading & bright shoulder highlight
+	var shade_x: float = -5.7 if dir >= 0.0 else 2.2
+	draw_rect(Rect2(shade_x, -4.6, 3.5, 9.4), suit_dark)
+	var hi_x: float = 1.6 if dir >= 0.0 else -4.6
+	draw_rect(Rect2(hi_x, -4.4, 3.0, 4.2), suit_light)
+
+	# Center flight jacket zipper seam
+	var zip_x: float = dir * 0.9
+	draw_line(Vector2(zip_x, -4.8), Vector2(zip_x, 2.0), suit_dark.darkened(0.20), 1.0)
+
+	# Cream parachute/balloon harness straps over shoulders
+	draw_line(Vector2(-3.0, -5.2), Vector2(-2.8, 2.5), Color("#F2E5C8"), 1.6)
+	draw_line(Vector2(3.0, -5.2), Vector2(2.8, 2.5), Color("#F2E5C8"), 1.6)
+	draw_circle(Vector2(-2.9, -1.6), 0.75, Color("#FFD95A"))
+	draw_circle(Vector2(2.9, -1.6), 0.75, Color("#FFD95A"))
+
+	# Leather aviator belt & metallic brass buckle
+	draw_rect(Rect2(-6.0, 2.0, 12.0, 2.6), outline_color)
+	draw_rect(Rect2(-5.4, 2.3, 10.8, 2.0), leather_color)
+	draw_rect(Rect2(-2.0 + dir * 0.5, 1.9, 4.0, 2.8), outline_color)
+	draw_rect(Rect2(-1.4 + dir * 0.5, 2.3, 2.8, 2.0), Color("#FFD24C"))
+	draw_rect(Rect2(-0.5 + dir * 0.5, 2.7, 1.1, 1.1), leather_color)
+
+
+func _draw_scarf_collar(scarf_color: Color, outline_color: Color) -> void:
+	var outer: PackedVector2Array = _build_rounded_rect_poly(Rect2(-6.5, -7.2, 13.0, 3.6), 1.6)
+	var inner: PackedVector2Array = _build_rounded_rect_poly(Rect2(-5.5, -6.4, 11.0, 2.2), 1.1)
+	draw_colored_polygon(outer, outline_color)
+	draw_colored_polygon(inner, scarf_color)
+	draw_line(Vector2(-4.4, -5.8), Vector2(4.4, -5.8), scarf_color.lightened(0.25), 0.9)
+
+
+func _draw_arms(
+	dir: float,
+	suit_color: Color,
+	suit_light: Color,
+	skin_color: Color,
+	outline_color: Color,
+	back_pass: bool
+) -> void:
+	# Back arm sits on -dir side; front arm sits on +dir side
+	var side: float = -dir if back_pass else dir
+	var shoulder: Vector2 = Vector2(side * 5.2, -2.8)
+	var elbow: Vector2
+	var hand: Vector2
+	var draw_flap_swoosh: bool = false
+
 	if current_expression == FaceExpression.PANIC:
-		# Flailing overhead in panic!
-		var flail: float = sin(anim_time * 24.0) * 2.5
-		arm_tip_y = -8.5 + flail
-		arm_reach = 8.4
-	elif flap_timer > 0.0:
-		# Active energetic wing-like flap stroke
-		var progress: float = 1.0 - clampf(flap_timer / 0.16, 0.0, 1.0)
-		var stroke: float = sin(progress * PI)
-		arm_tip_y = lerpf(-6.5, 2.2, progress) - stroke * 1.8
-		arm_reach = 10.4
+		var phase_offset: float = 0.0 if side < 0.0 else PI * 0.5
+		var flail: float = sin(anim_time * 24.0 + phase_offset) * 3.0
+		elbow = Vector2(side * 8.6, -6.2 + flail * 0.5)
+		hand = Vector2(side * 10.2, -10.8 + flail)
 	elif current_expression == FaceExpression.VICTORY:
-		# One celebratory fist pump!
-		var pump_dir: float = dir
-		var back_shoulder: Vector2 = Vector2(-pump_dir * 4.5, -2.5)
-		var back_hand: Vector2 = Vector2(-pump_dir * 8.8, 1.0)
-		draw_line(back_shoulder, back_hand, outline_color, 3.6)
-		draw_line(back_shoulder, back_hand, suit_color, 2.2)
-		draw_circle(back_hand, 1.6, skin_color)
+		if not back_pass:
+			var pump: float = sin(anim_time * 15.0) * 1.1
+			elbow = Vector2(side * 8.8, -5.4 + pump * 0.5)
+			hand = Vector2(side * 10.4, -10.4 + pump)
+		else:
+			elbow = Vector2(side * 8.2, -0.2)
+			hand = Vector2(side * 10.2, 1.8)
+	elif flap_timer > 0.0:
+		var progress: float = 1.0 - clampf(flap_timer / 0.16, 0.0, 1.0)
+		var sweep: float = sin(progress * PI)
+		var tip_y: float = lerpf(-7.8, 3.2, progress) - sweep * 2.4
+		var reach: float = 12.6 + sweep * 1.6
+		elbow = Vector2(side * (reach * 0.68), tip_y * 0.58 - 1.4)
+		hand = Vector2(side * reach, tip_y)
+		draw_flap_swoosh = true
+	else:
+		var idle_bob: float = sin(anim_time * 4.4 + (0.0 if side < 0.0 else 0.7)) * 0.9
+		elbow = Vector2(side * 8.4, -0.5 + idle_bob * 0.5)
+		hand = Vector2(side * 11.2, 1.6 + idle_bob)
 
-		var front_shoulder: Vector2 = Vector2(pump_dir * 4.5, -2.5)
-		var front_hand: Vector2 = Vector2(pump_dir * 8.4, -7.8 + sin(anim_time * 14.0) * 0.8)
-		draw_line(front_shoulder, front_hand, outline_color, 3.6)
-		draw_line(front_shoulder, front_hand, suit_color, 2.2)
-		draw_circle(front_hand, 1.7, skin_color)
-		return
+	# Subtle crisp motion arc while actively flapping
+	if draw_flap_swoosh:
+		var arc_center: Vector2 = Vector2(side * 5.2, -2.4)
+		var arc_start: float = -1.2 if side > 0.0 else PI + 0.25
+		var arc_end: float = 0.25 if side > 0.0 else PI + 1.2
+		draw_arc(arc_center, 11.8, arc_start, arc_end, 8, Color(1.0, 1.0, 1.0, 0.42), 1.4)
 
-	var left_shoulder: Vector2 = Vector2(-4.6, -2.5)
-	var left_hand: Vector2 = Vector2(-arm_reach, arm_tip_y)
-	var right_shoulder: Vector2 = Vector2(4.6, -2.5)
-	var right_hand: Vector2 = Vector2(arm_reach, arm_tip_y)
+	var arm_pts: PackedVector2Array = PackedVector2Array([shoulder, elbow, hand])
+	var arm_fill: Color = suit_color.darkened(0.14) if back_pass else suit_color
+	draw_polyline(arm_pts, outline_color, 5.2, false)
+	draw_polyline(arm_pts, arm_fill, 3.2, false)
+	if not back_pass:
+		draw_line(shoulder, elbow, suit_light, 1.1)
 
-	draw_line(left_shoulder, left_hand, outline_color, 3.6)
-	draw_line(left_shoulder, left_hand, suit_color, 2.2)
-	draw_circle(left_hand, 1.6, skin_color)
-
-	draw_line(right_shoulder, right_hand, outline_color, 3.6)
-	draw_line(right_shoulder, right_hand, suit_color, 2.2)
-	draw_circle(right_hand, 1.6, skin_color)
+	# Shearling cuff + aviator glove/hand
+	var cuff_pos: Vector2 = elbow.lerp(hand, 0.68)
+	draw_circle(cuff_pos, 1.8, outline_color)
+	draw_circle(cuff_pos, 1.25, Color("#FFF4D6"))
+	draw_circle(hand, 2.45, outline_color)
+	draw_circle(hand, 1.75, skin_color)
 
 
 func _draw_boots(dir: float, boot_color: Color, outline_color: Color) -> void:
 	var kick_l: float = 0.0
 	var kick_r: float = 0.0
 	if current_expression == FaceExpression.PANIC:
-		kick_l = sin(anim_time * 22.0) * 2.2
+		kick_l = sin(anim_time * 22.0) * 2.6
 		kick_r = -kick_l
 	elif flap_timer > 0.0:
-		kick_l = -1.2
-		kick_r = -1.2
+		kick_l = -1.5
+		kick_r = -1.5
 	elif absf(velocity.x) > 15.0:
-		kick_l = sin(anim_time * 10.0) * 1.0
+		kick_l = sin(anim_time * 10.5) * 1.4
 		kick_r = -kick_l
 
-	var toe_bias: float = 0.8 * dir
-	# Left boot
-	draw_rect(Rect2(-5.4 + toe_bias * 0.4, 4.6 + kick_l, 4.6, 4.4), outline_color)
-	draw_rect(Rect2(-4.8 + toe_bias * 0.4, 5.2 + kick_l, 3.6, 3.2), boot_color)
-	draw_line(Vector2(-4.8 + toe_bias * 0.4, 5.4 + kick_l), Vector2(-1.2 + toe_bias * 0.4, 5.4 + kick_l), Color(0.68, 0.48, 0.30), 1.0)
-	# Right boot
-	draw_rect(Rect2(0.8 + toe_bias * 0.4, 4.6 + kick_r, 4.6, 4.4), outline_color)
-	draw_rect(Rect2(1.2 + toe_bias * 0.4, 5.2 + kick_r, 3.6, 3.2), boot_color)
-	draw_line(Vector2(1.2 + toe_bias * 0.4, 5.4 + kick_r), Vector2(4.8 + toe_bias * 0.4, 5.4 + kick_r), Color(0.68, 0.48, 0.30), 1.0)
+	var toe_shift: float = dir * 1.1
+	var boot_rects: Array[Rect2] = [
+		Rect2(-6.2 + toe_shift * 0.45, 5.0 + kick_l, 5.6, 5.2),
+		Rect2(0.6 + toe_shift * 0.45, 5.0 + kick_r, 5.6, 5.2),
+	]
+	for b_rect: Rect2 in boot_rects:
+		var outer_b: PackedVector2Array = _build_rounded_rect_poly(b_rect, 1.8)
+		var inner_b: PackedVector2Array = _build_rounded_rect_poly(b_rect.grow(-0.95), 1.3)
+		draw_colored_polygon(outer_b, outline_color)
+		draw_colored_polygon(inner_b, boot_color)
+		# Lighter boot cuff & toe highlight + dark sole line
+		draw_line(
+			Vector2(b_rect.position.x + 1.2, b_rect.position.y + 1.3),
+			Vector2(b_rect.end.x - 1.2, b_rect.position.y + 1.3),
+			Color("#B58052"),
+			1.1
+		)
+		draw_line(
+			Vector2(b_rect.position.x + 1.0, b_rect.end.y - 1.2),
+			Vector2(b_rect.end.x - 1.0, b_rect.end.y - 1.2),
+			outline_color,
+			1.2
+		)
+
+
+func _draw_head_and_helmet(
+	dir: float,
+	skin_color: Color,
+	skin_shade: Color,
+	helmet_color: Color,
+	helmet_trim: Color,
+	goggle_lens: Color,
+	outline_color: Color
+) -> void:
+	# Rounded face silhouette (~11.6w x 8.4h)
+	var face_outer: PackedVector2Array = _build_rounded_rect_poly(Rect2(-5.8, -14.0, 11.6, 8.6), 3.2)
+	var face_inner: PackedVector2Array = _build_rounded_rect_poly(Rect2(-4.8, -13.0, 9.6, 6.8), 2.5)
+	draw_colored_polygon(face_outer, outline_color)
+	draw_colored_polygon(face_inner, skin_color)
+	# Subtle chin/back cheek shadow for volume
+	var shade_x: float = -4.6 if dir >= 0.0 else 2.2
+	draw_rect(Rect2(shade_x, -11.4, 2.4, 4.6), Color(skin_shade.r, skin_shade.g, skin_shade.b, 0.55))
+
+	# Rounded aviator helmet dome with crisp #141824 outline
+	var dome_center: Vector2 = Vector2(0.0, -12.6)
+	var helmet_outer: PackedVector2Array = _build_helmet_dome(dome_center, 7.6, 5.8)
+	var helmet_inner: PackedVector2Array = _build_helmet_dome(dome_center, 6.4, 4.7)
+	draw_colored_polygon(helmet_outer, outline_color)
+	draw_colored_polygon(helmet_inner, helmet_color)
+
+	# Helmet darker back shading + bright specular highlight arc on top crown
+	var crown_hi: PackedVector2Array = _build_tilted_ellipse(Vector2(-1.6 * dir, -15.4), 2.8, 1.05, -0.25 * dir, 10)
+	draw_colored_polygon(crown_hi, helmet_color.lightened(0.35))
+	draw_circle(Vector2(-2.6 * dir, -15.6), 0.7, Color(1.0, 1.0, 1.0, 0.72))
+
+	# Cream shearling helmet brow trim
+	draw_line(Vector2(-6.2, -11.6), Vector2(6.2, -11.6), outline_color, 2.5)
+	draw_line(Vector2(-5.8, -11.6), Vector2(5.8, -11.6), helmet_trim, 1.35)
+
+	# Outlined aviator ear flap + brass rivet on trailing side
+	var flap_x: float = -6.9 if dir >= 0.0 else 4.3
+	draw_rect(Rect2(flap_x, -11.8, 2.7, 4.6), outline_color)
+	draw_rect(Rect2(flap_x + 0.6, -11.2, 1.5, 3.4), helmet_color.darkened(0.18))
+	draw_circle(Vector2(flap_x + 1.35, -9.2), 0.55, Color("#FFD24C"))
+
+	# Reflective metallic aviator goggles perched on the brow
+	var g_offset: float = 1.45 * dir
+	draw_line(Vector2(-6.5, -13.6), Vector2(6.5, -13.6), outline_color, 2.4)
+	draw_line(Vector2(-6.0, -13.6), Vector2(6.0, -13.6), Color("#464D63"), 1.2)
+
+	var left_g: Vector2 = Vector2(-1.65 + g_offset, -13.7)
+	var right_g: Vector2 = Vector2(2.45 + g_offset, -13.7)
+	var g_centers: Array[Vector2] = [left_g, right_g]
+	# Bridge between goggle rims
+	draw_line(left_g + Vector2(1.8, 0.0), right_g + Vector2(-1.8, 0.0), Color("#B8C4D8"), 1.5)
+
+	for gc: Vector2 in g_centers:
+		# Outer dark ink rim
+		draw_circle(gc, 2.95, outline_color)
+		# Metallic silver/brass bezel
+		draw_circle(gc, 2.35, Color("#CBD5E1"))
+		draw_arc(gc, 2.2, 0.3, 2.4, 8, Color("#7A869E"), 0.85)
+		# Reflective tinted lens
+		draw_circle(gc, 1.65, goggle_lens.darkened(0.14))
+		draw_circle(gc + Vector2(-0.25, -0.25), 1.2, goggle_lens)
+		# Diagonal bright specular streak + glint dot
+		draw_line(gc + Vector2(-1.0, -0.4), gc + Vector2(0.2, -1.2), Color(1.0, 1.0, 1.0, 0.92), 0.95)
+		draw_circle(gc + Vector2(0.6, 0.55), 0.42, Color(1.0, 1.0, 1.0, 0.72))
 
 
 func _draw_expression(dir: float, ink: Color) -> void:
-	var fx: float = dir * 1.1
-	var left_eye: Vector2 = Vector2(-1.4 + fx, -8.1)
-	var right_eye: Vector2 = Vector2(2.0 + fx, -8.1)
-	var mouth_pos: Vector2 = Vector2(0.3 + fx, -6.4)
+	var fx: float = dir * 1.25
+	var left_eye: Vector2 = Vector2(-1.7 + fx, -9.2)
+	var right_eye: Vector2 = Vector2(2.3 + fx, -9.2)
+	var mouth_pos: Vector2 = Vector2(0.35 + fx, -7.2)
 
 	match current_expression:
 		FaceExpression.HAPPY:
-			# Bright playful eyes with sparkle + cheerful smile
-			draw_circle(left_eye, 1.1, ink)
-			draw_circle(right_eye, 1.1, ink)
-			draw_circle(left_eye + Vector2(-0.3, -0.3), 0.35, Color.WHITE)
-			draw_circle(right_eye + Vector2(-0.3, -0.3), 0.35, Color.WHITE)
-			draw_arc(mouth_pos + Vector2(0.0, -0.5), 1.6, 0.25, PI - 0.25, 6, ink, 1.1)
+			# Soft rosy cheeks
+			draw_circle(Vector2(-3.3 + fx, -7.7), 1.0, Color(0.98, 0.56, 0.56, 0.55))
+			draw_circle(Vector2(3.7 + fx, -7.7), 1.0, Color(0.98, 0.56, 0.56, 0.55))
+			# Bright expressive eyes with crisp catchlights & friendly brows
+			draw_circle(left_eye, 1.35, ink)
+			draw_circle(right_eye, 1.35, ink)
+			draw_circle(left_eye + Vector2(-0.35, -0.4), 0.45, Color.WHITE)
+			draw_circle(right_eye + Vector2(-0.35, -0.4), 0.45, Color.WHITE)
+			draw_line(left_eye + Vector2(-1.1, -1.7), left_eye + Vector2(0.9, -1.9), ink, 0.95)
+			draw_line(right_eye + Vector2(-0.9, -1.9), right_eye + Vector2(1.1, -1.7), ink, 0.95)
+			# Cheerful curved smile
+			draw_arc(mouth_pos + Vector2(0.0, -0.55), 1.85, 0.22, PI - 0.22, 8, ink, 1.2)
 
 		FaceExpression.EFFORT:
-			# Determined effort brows/squinted eyes + puffed cheeks / tight mouth
-			draw_line(left_eye + Vector2(-1.1, -0.6), left_eye + Vector2(0.8, 0.2), ink, 1.2)
-			draw_line(left_eye + Vector2(-1.0, 0.7), left_eye + Vector2(0.8, 0.2), ink, 1.1)
-			draw_line(right_eye + Vector2(1.1, -0.6), right_eye + Vector2(-0.8, 0.2), ink, 1.2)
-			draw_line(right_eye + Vector2(1.0, 0.7), right_eye + Vector2(-0.8, 0.2), ink, 1.1)
-			# Rosy effort cheeks + small puff mouth
-			draw_circle(Vector2(-2.6 + fx, -6.7), 1.0, Color(0.98, 0.52, 0.50, 0.75))
-			draw_circle(Vector2(3.1 + fx, -6.7), 1.0, Color(0.98, 0.52, 0.50, 0.75))
-			draw_circle(mouth_pos, 0.9, ink)
+			# Determined inward brows + energetic > < effort eyes
+			draw_line(left_eye + Vector2(-1.3, -1.7), left_eye + Vector2(1.1, -0.9), ink, 1.2)
+			draw_line(right_eye + Vector2(1.3, -1.7), right_eye + Vector2(-1.1, -0.9), ink, 1.2)
+			draw_line(left_eye + Vector2(-1.2, -0.55), left_eye + Vector2(0.95, 0.15), ink, 1.25)
+			draw_line(left_eye + Vector2(-1.1, 0.75), left_eye + Vector2(0.95, 0.15), ink, 1.15)
+			draw_line(right_eye + Vector2(1.2, -0.55), right_eye + Vector2(-0.95, 0.15), ink, 1.25)
+			draw_line(right_eye + Vector2(1.1, 0.75), right_eye + Vector2(-0.95, 0.15), ink, 1.15)
+			# Puffed rosy cheeks & tight effort mouth
+			draw_circle(Vector2(-3.2 + fx, -7.5), 1.2, Color(0.98, 0.48, 0.48, 0.78))
+			draw_circle(Vector2(3.8 + fx, -7.5), 1.2, Color(0.98, 0.48, 0.48, 0.78))
+			draw_circle(mouth_pos + Vector2(0.0, 0.1), 1.05, ink)
+			draw_circle(mouth_pos + Vector2(0.0, 0.25), 0.45, Color("#F25C69"))
 
 		FaceExpression.NERVOUS:
-			# Wide worried eyes + trembling wavy mouth
-			draw_circle(left_eye, 1.45, Color.WHITE)
-			draw_circle(right_eye, 1.45, Color.WHITE)
-			draw_circle(left_eye + Vector2(0.2 * dir, 0.1), 0.75, ink)
-			draw_circle(right_eye + Vector2(0.2 * dir, 0.1), 0.75, ink)
-			var tremor: float = sin(anim_time * 22.0) * 0.35
+			# Raised worried brows + wide startled eyes with darting pupils
+			draw_line(left_eye + Vector2(-1.3, -1.6), left_eye + Vector2(0.9, -2.1), ink, 1.0)
+			draw_line(right_eye + Vector2(-0.9, -2.1), right_eye + Vector2(1.3, -1.6), ink, 1.0)
+			draw_circle(left_eye, 1.75, ink)
+			draw_circle(right_eye, 1.75, ink)
+			draw_circle(left_eye, 1.35, Color.WHITE)
+			draw_circle(right_eye, 1.35, Color.WHITE)
+			var dart: float = sin(anim_time * 9.0) * 0.25
+			draw_circle(left_eye + Vector2(0.25 * dir + dart, 0.15), 0.7, ink)
+			draw_circle(right_eye + Vector2(0.25 * dir + dart, 0.15), 0.7, ink)
+			# Trembling wavy nervous mouth
+			var tremor: float = sin(anim_time * 22.0) * 0.4
 			var m_pts: PackedVector2Array = PackedVector2Array([
-				mouth_pos + Vector2(-1.6, 0.3 + tremor),
-				mouth_pos + Vector2(-0.5, -0.4 - tremor),
-				mouth_pos + Vector2(0.5, 0.4 + tremor),
-				mouth_pos + Vector2(1.6, -0.3 - tremor),
+				mouth_pos + Vector2(-1.9, 0.35 + tremor),
+				mouth_pos + Vector2(-0.65, -0.45 - tremor),
+				mouth_pos + Vector2(0.65, 0.45 + tremor),
+				mouth_pos + Vector2(1.9, -0.35 - tremor),
 			])
-			draw_polyline(m_pts, ink, 1.0, false)
+			draw_polyline(m_pts, ink, 1.15, false)
 
 		FaceExpression.VICTORY:
-			# Joyful ^ ^ eyes + beaming grin + tiny golden celebration sparkles
-			draw_arc(left_eye + Vector2(0.0, 0.5), 1.2, PI + 0.35, TAU - 0.35, 6, ink, 1.2)
-			draw_arc(right_eye + Vector2(0.0, 0.5), 1.2, PI + 0.35, TAU - 0.35, 6, ink, 1.2)
-			draw_arc(mouth_pos + Vector2(0.0, -0.7), 1.9, 0.15, PI - 0.15, 7, ink, 1.3)
+			# Joyful ^ ^ eyes, rosy cheeks, beaming open smile & twinkling gold sparkles
+			draw_circle(Vector2(-3.3 + fx, -7.6), 1.1, Color(0.98, 0.52, 0.54, 0.68))
+			draw_circle(Vector2(3.8 + fx, -7.6), 1.1, Color(0.98, 0.52, 0.54, 0.68))
+			draw_arc(left_eye + Vector2(0.0, 0.55), 1.4, PI + 0.30, TAU - 0.30, 8, ink, 1.35)
+			draw_arc(right_eye + Vector2(0.0, 0.55), 1.4, PI + 0.30, TAU - 0.30, 8, ink, 1.35)
+			# Open D-shaped beaming grin
+			var grin_poly: PackedVector2Array = PackedVector2Array([
+				mouth_pos + Vector2(-2.0, -0.45),
+				mouth_pos + Vector2(2.0, -0.45),
+				mouth_pos + Vector2(1.4, 1.05),
+				mouth_pos + Vector2(0.0, 1.45),
+				mouth_pos + Vector2(-1.4, 1.05),
+			])
+			draw_colored_polygon(grin_poly, ink)
+			draw_line(mouth_pos + Vector2(-1.5, -0.1), mouth_pos + Vector2(1.5, -0.1), Color.WHITE, 0.9)
 			var spark_a: float = 0.65 + 0.35 * sin(anim_time * 18.0)
-			var spark_color: Color = Color(1.0, 0.92, 0.32, spark_a)
-			_draw_tiny_sparkle(Vector2(-7.0, -13.5), 2.1, spark_color)
-			_draw_tiny_sparkle(Vector2(7.0, -12.5), 1.8, spark_color)
+			var spark_color: Color = Color(1.0, 0.92, 0.34, spark_a)
+			_draw_tiny_sparkle(Vector2(-8.8, -16.5), 2.5, spark_color)
+			_draw_tiny_sparkle(Vector2(8.8, -15.0), 2.1, spark_color)
 
 		FaceExpression.PANIC:
-			# Spinning spiral eyes + screaming O mouth!
-			_draw_spiral_eye(left_eye, 1.65, anim_time * 14.0, ink)
-			_draw_spiral_eye(right_eye, 1.65, -anim_time * 14.0, ink)
-			draw_circle(mouth_pos + Vector2(0.0, 0.2), 1.45, ink)
-			draw_circle(mouth_pos + Vector2(0.0, 0.4), 0.75, Color(0.95, 0.35, 0.40))
+			# High startled brows + spinning spiral eyes + wide screaming O mouth
+			draw_line(left_eye + Vector2(-1.4, -2.0), left_eye + Vector2(0.8, -2.5), ink, 1.1)
+			draw_line(right_eye + Vector2(-0.8, -2.5), right_eye + Vector2(1.4, -2.0), ink, 1.1)
+			_draw_spiral_eye(left_eye, 1.9, anim_time * 15.0, ink)
+			_draw_spiral_eye(right_eye, 1.9, -anim_time * 15.0, ink)
+			draw_circle(mouth_pos + Vector2(0.0, 0.3), 1.75, ink)
+			draw_circle(mouth_pos + Vector2(0.0, 0.65), 0.9, Color("#F54B5D"))
 
-	# Animated sweat drop whenever flying dangerously with 1 balloon!
+	# Animated teardrop sweat drop whenever flying with 1 balloon!
 	if balloon_count == 1:
 		var drop_cycle: float = fmod(anim_time * 2.2, 1.0)
-		var drop_x: float = -4.6 if dir >= 0.0 else 4.6
-		var drop_y: float = -10.4 + drop_cycle * 4.2
+		var drop_x: float = -5.8 if dir >= 0.0 else 5.8
+		var drop_y: float = -12.0 + drop_cycle * 5.0
 		var drop_alpha: float = 1.0 - maxf(0.0, (drop_cycle - 0.72) / 0.28)
-		var drop_color: Color = Color(0.45, 0.88, 1.0, drop_alpha)
-		var drop_poly: PackedVector2Array = PackedVector2Array([
-			Vector2(drop_x, drop_y - 2.1),
-			Vector2(drop_x - 1.2, drop_y + 0.3),
-			Vector2(drop_x, drop_y + 1.4),
-			Vector2(drop_x + 1.2, drop_y + 0.3),
+		var drop_outline: Color = Color(ink.r, ink.g, ink.b, drop_alpha * 0.9)
+		var drop_fill: Color = Color(0.42, 0.88, 1.0, drop_alpha)
+		var outer_drop: PackedVector2Array = PackedVector2Array([
+			Vector2(drop_x, drop_y - 2.9),
+			Vector2(drop_x - 1.85, drop_y + 0.4),
+			Vector2(drop_x, drop_y + 2.0),
+			Vector2(drop_x + 1.85, drop_y + 0.4),
 		])
-		draw_colored_polygon(drop_poly, drop_color)
-		draw_circle(Vector2(drop_x - 0.3, drop_y - 0.1), 0.35, Color(1.0, 1.0, 1.0, drop_alpha))
+		var inner_drop: PackedVector2Array = PackedVector2Array([
+			Vector2(drop_x, drop_y - 2.1),
+			Vector2(drop_x - 1.25, drop_y + 0.35),
+			Vector2(drop_x, drop_y + 1.35),
+			Vector2(drop_x + 1.25, drop_y + 0.35),
+		])
+		draw_colored_polygon(outer_drop, drop_outline)
+		draw_colored_polygon(inner_drop, drop_fill)
+		draw_circle(Vector2(drop_x - 0.35, drop_y - 0.1), 0.42, Color(1.0, 1.0, 1.0, drop_alpha))
 
 
 func _draw_spiral_eye(center: Vector2, radius: float, phase: float, ink: Color) -> void:
+	draw_circle(center, radius + 0.45, ink)
 	draw_circle(center, radius, Color.WHITE)
 	var pts: PackedVector2Array = PackedVector2Array()
-	var steps: int = 12
+	var steps: int = 14
 	for i: int in range(steps):
 		var t: float = float(i) / float(steps - 1)
-		var angle: float = phase + t * TAU * 1.45
-		var r: float = t * (radius * 0.92)
+		var angle: float = phase + t * TAU * 1.5
+		var r: float = t * (radius * 0.90)
 		pts.append(center + Vector2(cos(angle) * r, sin(angle) * r))
-	draw_polyline(pts, ink, 0.95, false)
+	draw_polyline(pts, ink, 1.0, false)
 
 
 func _draw_tiny_sparkle(center: Vector2, size: float, color: Color) -> void:
-	draw_line(center + Vector2(-size, 0.0), center + Vector2(size, 0.0), color, 1.0)
-	draw_line(center + Vector2(0.0, -size), center + Vector2(0.0, size), color, 1.0)
+	draw_line(center + Vector2(-size, 0.0), center + Vector2(size, 0.0), color, 1.15)
+	draw_line(center + Vector2(0.0, -size), center + Vector2(0.0, size), color, 1.15)
+	draw_circle(center, 0.7, Color(1.0, 1.0, 1.0, color.a))
 
 
 func _draw_player_badge(accent_color: Color, text_color: Color) -> void:
-	var badge_y: float = -32.0 if balloon_count > 0 else -20.0
-	var pill_rect: Rect2 = Rect2(-7.5, badge_y - 4.0, 15.0, 7.5)
-	draw_rect(pill_rect, Color(0.06, 0.08, 0.16, 0.72))
-	draw_rect(pill_rect, Color(accent_color.r, accent_color.g, accent_color.b, 0.85), false, 1.0)
+	var badge_y: float = -36.5 if balloon_count > 0 else -23.0
+	var pill_rect: Rect2 = Rect2(-8.0, badge_y - 4.2, 16.0, 8.0)
+	draw_rect(pill_rect, Color(0.08, 0.09, 0.14, 0.80))
+	draw_rect(pill_rect, Color(accent_color.r, accent_color.g, accent_color.b, 0.92), false, 1.1)
 
 	# Crisp micro vector glyph "P" at left half
-	var px: float = -5.0
+	var px: float = -5.2
 	var py: float = badge_y - 2.2
-	draw_line(Vector2(px, py), Vector2(px, py + 4.0), text_color, 1.0)
-	draw_line(Vector2(px, py), Vector2(px + 2.5, py), text_color, 1.0)
-	draw_line(Vector2(px + 2.5, py), Vector2(px + 2.5, py + 2.0), text_color, 1.0)
-	draw_line(Vector2(px, py + 2.0), Vector2(px + 2.5, py + 2.0), text_color, 1.0)
+	draw_line(Vector2(px, py), Vector2(px, py + 4.2), text_color, 1.1)
+	draw_line(Vector2(px, py), Vector2(px + 2.6, py), text_color, 1.1)
+	draw_line(Vector2(px + 2.6, py), Vector2(px + 2.6, py + 2.1), text_color, 1.1)
+	draw_line(Vector2(px, py + 2.1), Vector2(px + 2.6, py + 2.1), text_color, 1.1)
 
 	# Crisp micro vector glyph "1" or "2" at right half
-	var dx: float = 1.0
+	var dx: float = 1.2
 	if player_index == 1:
-		draw_line(Vector2(dx + 1.5, py), Vector2(dx + 1.5, py + 4.0), text_color, 1.0)
-		draw_line(Vector2(dx + 0.5, py + 1.0), Vector2(dx + 1.5, py), text_color, 1.0)
-		draw_line(Vector2(dx, py + 4.0), Vector2(dx + 3.0, py + 4.0), text_color, 1.0)
+		draw_line(Vector2(dx + 1.5, py), Vector2(dx + 1.5, py + 4.2), text_color, 1.1)
+		draw_line(Vector2(dx + 0.5, py + 1.0), Vector2(dx + 1.5, py), text_color, 1.1)
+		draw_line(Vector2(dx, py + 4.2), Vector2(dx + 3.0, py + 4.2), text_color, 1.1)
 	else:
-		draw_line(Vector2(dx, py), Vector2(dx + 3.0, py), text_color, 1.0)
-		draw_line(Vector2(dx + 3.0, py), Vector2(dx + 3.0, py + 2.0), text_color, 1.0)
-		draw_line(Vector2(dx, py + 2.0), Vector2(dx + 3.0, py + 2.0), text_color, 1.0)
-		draw_line(Vector2(dx, py + 2.0), Vector2(dx, py + 4.0), text_color, 1.0)
-		draw_line(Vector2(dx, py + 4.0), Vector2(dx + 3.0, py + 4.0), text_color, 1.0)
+		draw_line(Vector2(dx, py), Vector2(dx + 3.0, py), text_color, 1.1)
+		draw_line(Vector2(dx + 3.0, py), Vector2(dx + 3.0, py + 2.1), text_color, 1.1)
+		draw_line(Vector2(dx, py + 2.1), Vector2(dx + 3.0, py + 2.1), text_color, 1.1)
+		draw_line(Vector2(dx, py + 2.1), Vector2(dx, py + 4.2), text_color, 1.1)
+		draw_line(Vector2(dx, py + 4.2), Vector2(dx + 3.0, py + 4.2), text_color, 1.1)
+
+
+static func _build_rounded_rect_poly(rect: Rect2, corner_r: float) -> PackedVector2Array:
+	var r: float = minf(corner_r, minf(rect.size.x * 0.45, rect.size.y * 0.45))
+	var pts: PackedVector2Array = PackedVector2Array()
+	var corners: Array[Vector2] = [
+		Vector2(rect.end.x - r, rect.position.y + r),
+		Vector2(rect.end.x - r, rect.end.y - r),
+		Vector2(rect.position.x + r, rect.end.y - r),
+		Vector2(rect.position.x + r, rect.position.y + r),
+	]
+	var start_angles: Array[float] = [-PI * 0.5, 0.0, PI * 0.5, PI]
+	for c_idx: int in range(4):
+		var c: Vector2 = corners[c_idx]
+		var a0: float = start_angles[c_idx]
+		for step: int in range(4):
+			var a: float = a0 + (float(step) / 3.0) * (PI * 0.5)
+			pts.append(c + Vector2(cos(a) * r, sin(a) * r))
+	return pts
+
+
+static func _build_helmet_dome(center: Vector2, rx: float, ry: float) -> PackedVector2Array:
+	var pts: PackedVector2Array = PackedVector2Array()
+	var steps: int = 12
+	for i: int in range(steps + 1):
+		var a: float = PI + (float(i) / float(steps)) * PI
+		pts.append(center + Vector2(cos(a) * rx, sin(a) * ry))
+	pts.append(center + Vector2(rx * 0.94, 1.2))
+	pts.append(center + Vector2(-rx * 0.94, 1.2))
+	return pts
+
+
+static func _build_tilted_ellipse(
+	center: Vector2,
+	rx: float,
+	ry: float,
+	tilt_rad: float,
+	steps: int
+) -> PackedVector2Array:
+	var pts: PackedVector2Array = PackedVector2Array()
+	var c_t: float = cos(tilt_rad)
+	var s_t: float = sin(tilt_rad)
+	for i: int in range(steps):
+		var a: float = (float(i) / float(steps)) * TAU
+		var lx: float = cos(a) * rx
+		var ly: float = sin(a) * ry
+		pts.append(center + Vector2(lx * c_t - ly * s_t, lx * s_t + ly * c_t))
+	return pts
