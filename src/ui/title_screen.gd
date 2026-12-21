@@ -16,6 +16,7 @@ const MODE_BALLOON_TRIP: StringName = &"balloon_trip"
 const CLASSIC_ARENA_SCENE: String = "res://src/modes/classic_arena/classic_arena.tscn"
 const BALLOON_TRIP_SCENE: String = "res://src/modes/balloon_trip/balloon_trip.tscn"
 const ORIENTATION_GUARD_SCENE: PackedScene = preload("res://src/ui/orientation_guard.tscn")
+const BGM_SEQUENCER_PATH: String = "res://src/systems/bgm_sequencer.gd"
 
 const MENU_BASE_LABELS: Array[String] = [
 	"1P CLASSIC",
@@ -35,6 +36,7 @@ var _clouds: Array[Dictionary] = []
 var _floating_balloons: Array[Dictionary] = []
 var _menu_buttons: Array[Button] = []
 var _orientation_guard: OrientationGuard = null
+var _bgm_sequencer: BgmSequencer = null
 
 @onready var _title_label: Label = $HeaderBox/TitleLabel as Label
 @onready var _subtitle_label: Label = $HeaderBox/SubtitleLabel as Label
@@ -75,7 +77,25 @@ func _ready() -> void:
 	_generate_background_props()
 	_apply_retro_styles()
 	_attach_orientation_guard()
+	_attach_bgm_sequencer()
 	refresh_ui()
+
+
+func _attach_bgm_sequencer() -> void:
+	if not ResourceLoader.exists(BGM_SEQUENCER_PATH):
+		return
+	var bgm_script: Script = load(BGM_SEQUENCER_PATH) as Script
+	if bgm_script != null and bgm_script.can_instantiate():
+		var bgm_node: BgmSequencer = bgm_script.new() as BgmSequencer
+		if bgm_node != null:
+			bgm_node.name = "BgmSequencer"
+			add_child(bgm_node)
+			_bgm_sequencer = bgm_node
+			_bgm_sequencer.play_theme(BgmSequencer.THEME_TITLE)
+
+
+func get_bgm_sequencer() -> BgmSequencer:
+	return _bgm_sequencer
 
 
 func _attach_orientation_guard() -> void:
@@ -102,21 +122,23 @@ func _generate_background_props() -> void:
 
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = 2026
-	for _i: int in range(56):
+	for i: int in range(84):
 		_stars.append({
-			"pos": Vector2(rng.randf_range(8.0, VIEWPORT_WIDTH - 8.0), rng.randf_range(10.0, 290.0)),
+			"u": rng.randf_range(0.01, 0.99),
+			"y": rng.randf_range(10.0, 290.0),
 			"phase": rng.randf_range(0.0, TAU),
 			"speed": rng.randf_range(1.6, 4.4),
 			"size": 2.0 if rng.randf() > 0.35 else 1.5,
+			"glint": (i % 10 == 0),
 		})
 
-	for _j: int in range(5):
+	for j: int in range(7):
 		_clouds.append({
-			"x": rng.randf_range(0.0, VIEWPORT_WIDTH),
-			"y": rng.randf_range(44.0, 175.0),
-			"width": rng.randf_range(58.0, 118.0),
-			"height": rng.randf_range(16.0, 24.0),
+			"x": rng.randf_range(-80.0, 960.0),
+			"y": rng.randf_range(44.0, 185.0),
+			"scale": rng.randf_range(0.75, 1.25),
 			"speed": rng.randf_range(6.0, 14.0),
+			"variant": j % 3,
 		})
 
 	var palette: Array[Color] = [
@@ -128,10 +150,10 @@ func _generate_background_props() -> void:
 		Color("#C06BFF"),
 		Color("#FA4757"),
 	]
-	var x_slots: Array[float] = [44.0, 96.0, 134.0, 506.0, 550.0, 598.0, 74.0]
-	for k: int in range(x_slots.size()):
+	var x_offsets: Array[float] = [-276.0, -224.0, -186.0, 186.0, 230.0, 278.0, -246.0]
+	for k: int in range(x_offsets.size()):
 		_floating_balloons.append({
-			"x": x_slots[k],
+			"x_offset": x_offsets[k],
 			"y": rng.randf_range(50.0, 315.0),
 			"radius": rng.randf_range(7.0, 10.0),
 			"speed_y": rng.randf_range(10.0, 20.0),
@@ -174,18 +196,21 @@ func _apply_retro_styles() -> void:
 
 func _process(delta: float) -> void:
 	_anim_time += delta
+	var draw_w: float = maxf(VIEWPORT_WIDTH, size.x)
+	var draw_h: float = maxf(VIEWPORT_HEIGHT, size.y)
 
 	for cloud: Dictionary in _clouds:
 		var cx: float = float(cloud["x"]) + float(cloud["speed"]) * delta
-		var cw: float = float(cloud["width"])
-		if cx - cw * 0.6 > VIEWPORT_WIDTH:
-			cx = -cw * 0.6
+		var sc: float = float(cloud["scale"])
+		var half_span: float = 55.0 * sc
+		if cx - half_span > draw_w + 40.0:
+			cx = -half_span - 40.0
 		cloud["x"] = cx
 
 	for b: Dictionary in _floating_balloons:
 		var by: float = float(b["y"]) - float(b["speed_y"]) * delta
 		if by < -24.0:
-			by = VIEWPORT_HEIGHT + 24.0
+			by = draw_h + 24.0
 		b["y"] = by
 
 	queue_redraw()
@@ -350,57 +375,93 @@ func _update_menu_visuals() -> void:
 
 
 func _draw() -> void:
-	# 1. Deep retro night sky gradient
+	var draw_w: float = maxf(VIEWPORT_WIDTH, size.x)
+	var draw_h: float = maxf(VIEWPORT_HEIGHT, size.y)
+	var center_x: float = draw_w * 0.5
+	var water_y: float = maxf(336.0, draw_h - 24.0)
+
+	# 1. Full-viewport deep retro night sky gradient (zero black bars on ultrawide phones)
 	var sky_pts: PackedVector2Array = PackedVector2Array([
 		Vector2(0.0, 0.0),
-		Vector2(VIEWPORT_WIDTH, 0.0),
-		Vector2(VIEWPORT_WIDTH, VIEWPORT_HEIGHT),
-		Vector2(0.0, VIEWPORT_HEIGHT),
+		Vector2(draw_w, 0.0),
+		Vector2(draw_w, draw_h),
+		Vector2(0.0, draw_h),
 	])
 	var top_col: Color = Color(0.03, 0.05, 0.14)
 	var bot_col: Color = Color(0.10, 0.15, 0.32)
 	var sky_cols: PackedColorArray = PackedColorArray([top_col, top_col, bot_col, bot_col])
 	draw_polygon(sky_pts, sky_cols)
 
-	# 2. Twinkling stars
+	# 2. Twinkling stars distributed cleanly across expanded width
 	for star: Dictionary in _stars:
-		var pos: Vector2 = star["pos"] as Vector2
+		var sx: float = float(star["u"]) * draw_w
+		var sy: float = float(star["y"])
 		var phase: float = float(star["phase"])
 		var speed: float = float(star["speed"])
 		var sz: float = float(star["size"])
 		var twinkle: float = 0.35 + 0.65 * (0.5 + 0.5 * sin(_anim_time * speed + phase))
-		draw_rect(Rect2(pos, Vector2(sz, sz)), Color(0.92, 0.96, 1.0, twinkle))
+		var star_col: Color = Color(0.92, 0.96, 1.0, twinkle)
+		draw_circle(Vector2(sx, sy), sz * 0.65, star_col)
+		if bool(star.get("glint", false)):
+			var arm: float = sz * 1.8 * twinkle
+			draw_line(Vector2(sx - arm, sy), Vector2(sx + arm, sy), Color(0.86, 0.95, 1.0, twinkle * 0.65), 0.9)
+			draw_line(Vector2(sx, sy - arm), Vector2(sx, sy + arm), Color(0.86, 0.95, 1.0, twinkle * 0.65), 0.9)
 
-	# 3. Crescent moon
-	var moon_pos: Vector2 = Vector2(564.0, 48.0)
-	draw_circle(moon_pos, 15.0, Color(0.98, 0.95, 0.78, 0.90))
+	# 3. Crescent moon positioned relative to expanded right edge
+	var moon_pos: Vector2 = Vector2(draw_w - 76.0, 48.0)
+	draw_circle(moon_pos, 26.0, Color(0.92, 0.96, 1.0, 0.10))
+	draw_circle(moon_pos, 15.0, Color(0.98, 0.95, 0.78, 0.92))
 	draw_circle(moon_pos + Vector2(5.5, -3.5), 13.0, Color(0.05, 0.08, 0.19))
 
-	# 4. Slow drifting clouds
-	var c_top: Color = Color(0.24, 0.34, 0.56, 0.38)
-	var c_bot: Color = Color(0.14, 0.22, 0.40, 0.34)
+	# 4. Fluffy multi-lobe drifting night clouds
+	var c_lit: Color = Color(0.38, 0.50, 0.76, 0.42)
+	var c_body: Color = Color(0.22, 0.32, 0.54, 0.44)
+	var c_shade: Color = Color(0.11, 0.17, 0.34, 0.48)
 	for cloud: Dictionary in _clouds:
 		var cx: float = float(cloud["x"])
 		var cy: float = float(cloud["y"])
-		var w: float = float(cloud["width"])
-		var h: float = float(cloud["height"])
-		draw_rect(Rect2(cx - w * 0.5, cy, w, h * 0.55), c_bot)
-		draw_rect(Rect2(cx - w * 0.36, cy - h * 0.34, w * 0.72, h * 0.55), c_top)
+		var sc: float = float(cloud["scale"])
+		_draw_fluffy_cloud(Vector2(cx, cy), sc, c_lit, c_body, c_shade)
 
-	# 5. Subtle shimmering night water along bottom strip
-	draw_rect(Rect2(0.0, 336.0, VIEWPORT_WIDTH, 24.0), Color(0.05, 0.14, 0.32, 0.92))
-	for i: int in range(14):
-		var sx: float = 16.0 + float(i) * 45.0 + sin(_anim_time * 2.0 + float(i) * 0.8) * 6.0
-		var sy: float = 340.0 + float(i % 3) * 5.0
+	# 5. Shimmering night water along full expanded bottom strip
+	draw_rect(Rect2(0.0, water_y, draw_w, draw_h - water_y + 4.0), Color(0.05, 0.14, 0.32, 0.94))
+	var wave_pts: PackedVector2Array = PackedVector2Array()
+	var wave_steps: int = maxi(24, int(ceilf(draw_w / 20.0)))
+	for w_i: int in range(wave_steps + 1):
+		var wx: float = float(w_i) * (draw_w / float(wave_steps))
+		var wy: float = water_y + sin(_anim_time * 3.2 + wx * 0.04) * 2.0
+		wave_pts.append(Vector2(wx, wy))
+	draw_polyline(wave_pts, Color(0.34, 0.74, 0.98, 0.72), 2.0)
+
+	var shimmer_count: int = maxi(14, int(draw_w / 42.0))
+	for i: int in range(shimmer_count):
+		var sx: float = 16.0 + float(i) * (draw_w / float(shimmer_count)) + sin(_anim_time * 2.0 + float(i) * 0.8) * 6.0
+		var sy: float = water_y + 4.0 + float(i % 3) * 5.0
 		var sw: float = 14.0 + 6.0 * sin(_anim_time * 2.8 + float(i))
 		draw_rect(Rect2(sx, sy, sw, 2.0), Color(0.38, 0.78, 1.0, 0.32))
 
-	# 6. Procedural floating balloons framing the title menu
+	# 6. Procedural floating balloons framing the centered title menu
 	for b: Dictionary in _floating_balloons:
-		var bx: float = float(b["x"]) + sin(_anim_time * 1.4 + float(b["phase"])) * float(b["sway_amp"])
+		var bx: float = center_x + float(b["x_offset"]) + sin(_anim_time * 1.4 + float(b["phase"])) * float(b["sway_amp"])
 		var by: float = float(b["y"])
 		var radius: float = float(b["radius"])
 		var col: Color = b["color"] as Color
 		var center: Vector2 = Vector2(bx, by)
 		var anchor: Vector2 = center + Vector2(0.0, radius * 2.3)
 		BalloonVisual2D.draw_balloon(self, anchor, center, radius, col, _anim_time, float(b["phase"]), 0.0)
+
+
+func _draw_fluffy_cloud(center: Vector2, sc: float, lit_col: Color, body_col: Color, shade_col: Color) -> void:
+	var lobes: Array[Vector3] = [
+		Vector3(-28.0, 3.0, 12.0),
+		Vector3(-12.0, -5.0, 17.5),
+		Vector3(6.0, -7.0, 19.0),
+		Vector3(24.0, -1.0, 14.5),
+		Vector3(36.0, 4.0, 10.5),
+	]
+	for lobe: Vector3 in lobes:
+		draw_circle(center + Vector2(lobe.x * sc, (lobe.y + 3.0) * sc), lobe.z * sc * 0.95, shade_col)
+	for lobe: Vector3 in lobes:
+		draw_circle(center + Vector2(lobe.x * sc, lobe.y * sc), lobe.z * sc, body_col)
+	for lobe: Vector3 in lobes:
+		draw_circle(center + Vector2((lobe.x - lobe.z * 0.16) * sc, (lobe.y - lobe.z * 0.22) * sc), lobe.z * sc * 0.62, lit_col)

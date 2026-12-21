@@ -22,6 +22,11 @@ const PLAYER_POP_RADIUS: float = 22.0
 
 const VFX_MANAGER_PATH: String = "res://src/systems/vfx_manager.gd"
 const SFX_SYNTH_PATH: String = "res://src/systems/sfx_synthesizer.gd"
+const BGM_SEQUENCER_PATH: String = "res://src/systems/bgm_sequencer.gd"
+
+const FLOOR_MIN_X: float = -360.0
+const FLOOR_MAX_X: float = 1000.0
+const FLOOR_WIDTH: float = FLOOR_MAX_X - FLOOR_MIN_X
 
 const BALLOON_COLORS: Array[Color] = [
 	Color(0.98, 0.28, 0.36, 1.0),
@@ -49,31 +54,52 @@ var _players: Array[Player] = []
 var _balloon_records: Array[Dictionary] = []
 var _balloon_nodes: Array[Node2D] = []
 var _pipe_puff_timers: Array[float] = [0.0, 0.0, 0.0, 0.0]
-var _stars: Array[Dictionary] = []
-var _clouds: Array[Dictionary] = []
 var _popups: Array[Dictionary] = []
 var _bursts: Array[Dictionary] = []
 
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
+var _arena_camera: ResponsiveArenaCamera = null
 var _vfx_manager: Node = null
 var _sfx_synth: Node = null
+var _bgm_sequencer: BgmSequencer = null
 var _touch_controls: TouchControls = null
 
+@onready var _scenery_backdrop: SceneryBackdrop2D = get_node_or_null("SceneryBackdrop") as SceneryBackdrop2D
 @onready var _players_root: Node2D = $Players as Node2D
 @onready var _balloons_root: Node2D = $Balloons as Node2D
-@onready var _time_label: Label = $HUD/TopBar/TimeLabel as Label
-@onready var _balloons_label: Label = $HUD/TopBar/BalloonsLabel as Label
-@onready var _bonus_label: Label = $HUD/TopBar/BonusLabel as Label
-@onready var _banner_label: Label = $HUD/BannerLabel as Label
+@onready var _hud_root: Control = $HUD/Root as Control
+@onready var _time_label: Label = $HUD/Root/TopBar/TimeLabel as Label
+@onready var _balloons_label: Label = $HUD/Root/TopBar/BalloonsLabel as Label
+@onready var _bonus_label: Label = $HUD/Root/TopBar/BonusLabel as Label
+@onready var _banner_label: Label = $HUD/Root/BannerLabel as Label
 
 
 func _ready() -> void:
 	_is_ready = true
 	_rng.seed = 4040
-	_init_background()
+	_ensure_camera_and_backdrop()
 	_attach_optional_systems()
 	_attach_touch_controls_if_needed()
 	start_bonus_stage()
+
+
+func _ensure_camera_and_backdrop() -> void:
+	var active_cam: Camera2D = get_viewport().get_camera_2d() if get_viewport() != null else null
+	if active_cam == null:
+		_arena_camera = ResponsiveArenaCamera.new()
+		_arena_camera.name = "ArenaCamera"
+		add_child(_arena_camera)
+		_arena_camera.recenter()
+		_arena_camera.make_current()
+
+	if _scenery_backdrop == null:
+		_scenery_backdrop = SceneryBackdrop2D.new()
+		_scenery_backdrop.name = "SceneryBackdrop"
+		_scenery_backdrop.z_index = -50
+		add_child(_scenery_backdrop)
+	else:
+		_scenery_backdrop.z_index = -50
+	_scenery_backdrop.configure_custom(&"night", Color(0.07, 0.06, 0.22), Color(0.16, 0.14, 0.38), false, true)
 
 
 func _attach_touch_controls_if_needed() -> void:
@@ -99,7 +125,11 @@ func _attach_optional_systems() -> void:
 				add_child(vfx_node)
 				_vfx_manager = vfx_node
 				if vfx_node.has_method("set_shake_target"):
-					vfx_node.call("set_shake_target", self)
+					var cam: Camera2D = _arena_camera
+					if cam == null and get_viewport() != null:
+						cam = get_viewport().get_camera_2d()
+					var shake_target: Node2D = cam if cam != null else self
+					vfx_node.call("set_shake_target", shake_target)
 
 	if ResourceLoader.exists(SFX_SYNTH_PATH):
 		var sfx_script: Script = load(SFX_SYNTH_PATH) as Script
@@ -110,27 +140,16 @@ func _attach_optional_systems() -> void:
 				add_child(sfx_node)
 				_sfx_synth = sfx_node
 
-
-func _init_background() -> void:
-	_stars.clear()
-	_clouds.clear()
-	var bg_rng: RandomNumberGenerator = RandomNumberGenerator.new()
-	bg_rng.seed = 8088
-	for i: int in range(48):
-		_stars.append({
-			"pos": Vector2(bg_rng.randf_range(8.0, VIEWPORT_WIDTH - 8.0), bg_rng.randf_range(20.0, 260.0)),
-			"phase": bg_rng.randf_range(0.0, TAU),
-			"speed": bg_rng.randf_range(1.8, 4.4),
-			"size": 2.0 if bg_rng.randf() > 0.35 else 1.5,
-		})
-	for j: int in range(5):
-		_clouds.append({
-			"x": bg_rng.randf_range(0.0, VIEWPORT_WIDTH),
-			"y": bg_rng.randf_range(44.0, 170.0),
-			"width": bg_rng.randf_range(58.0, 108.0),
-			"height": bg_rng.randf_range(16.0, 24.0),
-			"speed": bg_rng.randf_range(6.0, 14.0),
-		})
+	var has_existing_bgm: bool = is_inside_tree() and get_tree() != null and not get_tree().get_nodes_in_group("bgm_sequencer").is_empty()
+	if not has_existing_bgm and ResourceLoader.exists(BGM_SEQUENCER_PATH):
+		var bgm_script: Script = load(BGM_SEQUENCER_PATH) as Script
+		if bgm_script != null and bgm_script.can_instantiate():
+			var bgm_node: BgmSequencer = bgm_script.new() as BgmSequencer
+			if bgm_node != null:
+				bgm_node.name = "BgmSequencer"
+				add_child(bgm_node)
+				_bgm_sequencer = bgm_node
+				_bgm_sequencer.play_theme(BgmSequencer.THEME_BONUS_STAGE)
 
 
 func setup_mode(is_two_player: bool) -> void:
@@ -247,13 +266,6 @@ func _build_bonus_balloons() -> void:
 func _physics_process(delta: float) -> void:
 	_anim_time += delta
 	_update_visual_effects(delta)
-
-	for cloud: Dictionary in _clouds:
-		var cx: float = float(cloud["x"]) + float(cloud["speed"]) * delta
-		var cw: float = float(cloud["width"])
-		if cx - cw * 0.6 > VIEWPORT_WIDTH:
-			cx = -cw * 0.6
-		cloud["x"] = cx
 
 	for p_i: int in range(_pipe_puff_timers.size()):
 		if _pipe_puff_timers[p_i] > 0.0:
@@ -464,6 +476,22 @@ func get_balloons_hud_text() -> String:
 	return "BALLOONS: %d / %d" % [_popped_count, total_balloons]
 
 
+func get_arena_camera() -> ResponsiveArenaCamera:
+	return _arena_camera
+
+
+func get_scenery_backdrop() -> SceneryBackdrop2D:
+	return _scenery_backdrop
+
+
+func get_bgm_sequencer() -> BgmSequencer:
+	return _bgm_sequencer
+
+
+func get_hud_root() -> Control:
+	return _hud_root
+
+
 func _spawn_popup(pos: Vector2, text: String, color: Color) -> void:
 	_popups.append({
 		"pos": pos,
@@ -525,39 +553,13 @@ func _update_hud() -> void:
 
 
 func _draw() -> void:
-	# 1. Celebratory twilight sky gradient
-	var top_col: Color = Color(0.07, 0.06, 0.22)
-	var bot_col: Color = Color(0.16, 0.14, 0.38)
-	var sky_pts: PackedVector2Array = PackedVector2Array([
-		Vector2(0.0, 0.0),
-		Vector2(VIEWPORT_WIDTH, 0.0),
-		Vector2(VIEWPORT_WIDTH, VIEWPORT_HEIGHT),
-		Vector2(0.0, VIEWPORT_HEIGHT),
-	])
-	draw_polygon(sky_pts, PackedColorArray([top_col, top_col, bot_col, bot_col]))
-
-	# 2. Twinkling stars & drifting pastel night clouds
-	for star: Dictionary in _stars:
-		var pos: Vector2 = star["pos"] as Vector2
-		var sz: float = float(star["size"])
-		var twinkle: float = 0.40 + 0.60 * (0.5 + 0.5 * sin(_anim_time * float(star["speed"]) + float(star["phase"])))
-		draw_rect(Rect2(pos, Vector2(sz, sz)), Color(0.95, 0.94, 1.0, twinkle))
-
-	for cloud: Dictionary in _clouds:
-		var cx: float = float(cloud["x"])
-		var cy: float = float(cloud["y"])
-		var cw: float = float(cloud["width"])
-		var ch: float = float(cloud["height"])
-		draw_rect(Rect2(cx - cw * 0.5, cy, cw, ch * 0.55), Color(0.24, 0.20, 0.48, 0.42))
-		draw_rect(Rect2(cx - cw * 0.36, cy - ch * 0.36, cw * 0.72, ch * 0.52), Color(0.32, 0.26, 0.58, 0.38))
-
-	# 3. Solid retro brick floor band (y = 342..360)
-	draw_rect(Rect2(0.0, 342.0, VIEWPORT_WIDTH, 18.0), Color(0.16, 0.22, 0.32))
-	draw_rect(Rect2(0.0, 342.0, VIEWPORT_WIDTH, 3.0), Color(0.36, 0.56, 0.68))
-	for sx: int in range(0, 640, 24):
+	# 1. Solid retro brick floor band extended seamlessly across [-360, 1000]
+	draw_rect(Rect2(FLOOR_MIN_X, 342.0, FLOOR_WIDTH, 18.0), Color(0.16, 0.22, 0.32))
+	draw_rect(Rect2(FLOOR_MIN_X, 342.0, FLOOR_WIDTH, 3.0), Color(0.36, 0.56, 0.68))
+	for sx: int in range(int(FLOOR_MIN_X), int(FLOOR_MAX_X) + 1, 24):
 		draw_line(Vector2(float(sx), 345.0), Vector2(float(sx), 360.0), Color(0.10, 0.14, 0.22), 1.0)
 
-	# 4. Launched colorful floating balloons (glossy via BalloonVisual2D)
+	# 2. Launched colorful floating balloons (glossy via BalloonVisual2D)
 	for rec: Dictionary in _balloon_records:
 		if not bool(rec["launched"]) or bool(rec["popped"]) or bool(rec["escaped"]):
 			continue

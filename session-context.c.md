@@ -1,8 +1,8 @@
 # session-context.c.md — Bitácora de Sesión Autónoma
 
 ## Estado Actual
-- **Fase:** Fases 0, 1, 2 y 3 completadas e integradas (juego completo jugable con TitleScreen, 1P Classic, 2P Co-op, Bonus Stage cada 3 oleadas, Balloon Trip, peligros completos, persistencia local JSON, audio/VFX procedurales).
-- **Fecha:** 2026-12-17
+- **Fase:** Fases 0, 1, 2, 3 y 4 (Mobile Viewport, Arte Retro-Moderno, Audio Chiptune 8-Bit e Integración Completa) completadas e integradas.
+- **Fecha:** 2026-12-21
 
 ## Entorno / Rutas Instaladas (Godot 4)
 - **Versión Godot 4:** `4.8.stable.official.6b1d9928d` (`4.8`)
@@ -60,3 +60,22 @@
   - **Causa raíz 1 (Doble transformada inversa):** `TouchControls._to_canvas_pos()` invertía `get_viewport().get_final_transform()` sobre `event.position`, pero en Godot 4 `_input(event)` ya entrega `InputEventScreenTouch`/`InputEventScreenDrag` en coordenadas de Viewport (`640x360`), encogiendo los toques hacia la esquina superior izquierda en pantallas móviles escaladas/pillarbox. Corregido convirtiendo directamente cada evento al espacio local de cada control (`DpadZone`, `LeftPad`, `RightPad`, `FlapPad`, `PausePad`) con `control.get_global_transform_with_canvas().affine_inverse() * event.position` y llamando `get_viewport().set_input_as_handled()`.
   - **Causa raíz 2 (Tap ultracorto en `FLAP`):** Un toque rápido (press + release entre ticks de 60 Hz) liberaba `p1_flap` antes de que `Player._physics_process()` leyera `Input.is_action_pressed("p1_flap")`. Corregido manteniendo `p1_flap` activo al menos 1 tick de física (`_flap_pending_release` + `call_deferred("_complete_deferred_flap_release")`).
   - **Causa raíz 3 (Higiene `mouse_filter` y feedback visual):** `OrientationGuard` ahora desactiva `Root.visible` y cambia `Root`/`Backdrop` a `MOUSE_FILTER_IGNORE` en horizontal, y `TouchControls` expande/ilumina los pads al instante al tocarlos.
+
+## Fase 4 (Polishing Integral: Móvil Full-Screen, Arte Retro-Moderno y Audio 8-Bit)
+- **Viewport Móvil Expansivo & UI Arcade (`feat(mobile-ui)`):**
+  - `project.godot` actualizado a `stretch/aspect="expand"` (conservando capas 1–7, autoloads e input map congelados) y `ResponsiveArenaCamera` (`src/components/responsive_arena_camera.gd`) centrada en `(320, 180)` para expandir el paisaje simétricamente en móviles 20:9/21.5:9 sin barras negras ni cambiar la física de `640x360`.
+  - `TouchControls` rediseñado con anclaje full-rect, medallones circulares tipo arcade (`◀`/`▶`, `FLAP`, `||`) y nuevo botón de pantalla completa `⛶` (`FullscreenPad` + señal `fullscreen_toggled`).
+  - `HUD` responsivo full-rect con mini globos de vidas procedurales (`LivesIcons`) y ocultación automática de `HintLabel` en modo táctil.
+  - Overlays (`PauseOverlay`, `GameOverOverlay`, `OrientationGuard`) y `TitleScreen` con anclajes centrados y fondos full-rect para pantallas ultrawide.
+- **Upgrade de Arte Retro-Moderno (`feat(art)`):**
+  - `SceneryBackdrop2D` (`src/systems/scenery_backdrop_2d.gd`, `z_index = -50`, cobertura `x in [-360, 1000]`): cielos multi-stop, 2 capas parallax de nubes cúmulo esponjosas, montañas lejanas, islas con palmeras/pinos/faros, aurora, lluvia/relámpagos, tinte slow-mo y guías atmosféricas sutiles de wrap en `x = 0` y `x = 640`.
+  - `PlatformVisual2D` (`src/components/platform_visual_2d.gd`, `z_index = -5`, solo visual): islas flotantes en relieve con follaje/flores/escarcha/musgo según tema, mampostería agrietada y roca escalonada inferior.
+  - `PlayerVisual`, `EnemyVisual`, `BalloonVisual2D` y `WaterZone`: siluetas ~1.25x con contornos `#141824`, casco/gafas metálicas, bufanda articulada de 4 segmentos, 3 tiers de aviadores (Scout, Ace, Baron), globos en gota con doble brillo especular y 3 bandas animadas de olas en `[-360, 1000]`.
+- **Audio Chiptune 8-Bit & Stingers (`feat(audio)`):**
+  - `BgmSequencer` (`src/systems/bgm_sequencer.gd`): 4 pistas NES procedurales en loop de 4 canales (`THEME_TITLE`, `THEME_CLASSIC`, `THEME_BALLOON_TRIP`, `THEME_BONUS_STAGE`), modo tensión (`pitch_scale = 1.08`), ducking automático vía `EventBus`, auto-reanudación Web tras gesto de usuario y caché PCM sin leaks en `--quit`.
+  - `SFXSynthesizer`: 14 efectos totales (+4 stingers: `wave_start`, `last_balloon_warning`, `fish_telegraph`, `game_over`), escalado de pitch por combo en pops (`+1` semitono hasta `+7`) y soporte de mute.
+  - `SaveManager` & `PauseOverlay`: toggles persistentes `MUSIC: ON/OFF` y `SFX: ON/OFF` sincronizados en vivo con los grupos `bgm_sequencer` y `sfx_synthesizer`.
+- **Integración Total (`feat(integration)`):**
+  - Cableado completo de `ResponsiveArenaCamera`, `SceneryBackdrop2D`, `PlatformVisual2D` y `BgmSequencer` en `ClassicArena`, `BonusStage`, `BalloonTrip` y `TitleScreen`.
+  - `VFXManager` ahora sacude `Camera2D.offset` cuando el target es una cámara (`ArenaCamera`), evitando la cancelación del shake y preservando `ClassicArena.position == Vector2.ZERO`.
+  - **Verificación Headless (GUT v9.6.1):** `--import` exit 0, `--quit` exit 0 (0 errores, 0 warnings), GUT **15 scripts, 86/86 tests PASS, 1910 asserts, 0 errores, 0 warnings**.

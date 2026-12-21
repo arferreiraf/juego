@@ -16,6 +16,7 @@ const TOUCH_CONTROLS_SCENE: PackedScene = preload("res://src/ui/touch_controls.t
 const TITLE_SCREEN_SCENE: String = "res://src/ui/title_screen.tscn"
 const VFX_MANAGER_PATH: String = "res://src/systems/vfx_manager.gd"
 const SFX_SYNTH_PATH: String = "res://src/systems/sfx_synthesizer.gd"
+const BGM_SEQUENCER_PATH: String = "res://src/systems/bgm_sequencer.gd"
 
 const VIEWPORT_WIDTH: float = 640.0
 const VIEWPORT_HEIGHT: float = 360.0
@@ -24,12 +25,6 @@ const DEFAULT_PLAYER_SPAWN: Vector2 = Vector2(72.0, 294.0)
 
 @export var storm_cloud_delay_sec: float = 25.0
 @export var bonus_stage_entry_delay_sec: float = 1.2
-
-var _stars: Array[Dictionary] = []
-var _clouds: Array[Dictionary] = []
-var _anim_time: float = 0.0
-var _lightning_alpha: float = 0.0
-var _lightning_cooldown: float = 3.5
 
 var _player: Player = null
 var _players: Array[Player] = []
@@ -51,7 +46,12 @@ var _pending_wave_after_bonus: int = 1
 var _pause_overlay: PauseOverlay = null
 var _game_over_overlay: GameOverOverlay = null
 var _touch_controls: TouchControls = null
+var _sfx_synth: Node = null
+var _bgm_sequencer: BgmSequencer = null
 
+@onready var _arena_camera: ResponsiveArenaCamera = get_node_or_null("ArenaCamera") as ResponsiveArenaCamera
+@onready var _scenery_backdrop: SceneryBackdrop2D = get_node_or_null("SceneryBackdrop") as SceneryBackdrop2D
+@onready var _platform_visual: PlatformVisual2D = get_node_or_null("PlatformVisual") as PlatformVisual2D
 @onready var _platforms_root: Node2D = $Platforms as Node2D
 @onready var _flippers_root: Node2D = $Flippers as Node2D
 @onready var _entities_root: Node2D = $Entities as Node2D
@@ -64,7 +64,7 @@ func _ready() -> void:
 	if GameManager.current_mode == GameManager.GameMode.BALLOON_TRIP:
 		GameManager.configure_mode(&"classic_1p", GameManager.friendly_fire_pop)
 
-	_generate_atmosphere_props()
+	_ensure_visual_and_camera_nodes()
 	_attach_optional_systems()
 	_attach_overlays()
 	EventBus.player_died.connect(_on_player_died)
@@ -72,6 +72,31 @@ func _ready() -> void:
 	EventBus.enemy_defeated.connect(_on_enemy_defeated)
 	EventBus.game_over.connect(_on_game_over)
 	start_new_game()
+
+
+func _ensure_visual_and_camera_nodes() -> void:
+	if _arena_camera == null:
+		_arena_camera = ResponsiveArenaCamera.new()
+		_arena_camera.name = "ArenaCamera"
+		add_child(_arena_camera)
+	_arena_camera.recenter()
+	_arena_camera.make_current()
+
+	if _scenery_backdrop == null:
+		_scenery_backdrop = SceneryBackdrop2D.new()
+		_scenery_backdrop.name = "SceneryBackdrop"
+		_scenery_backdrop.z_index = -50
+		add_child(_scenery_backdrop)
+	else:
+		_scenery_backdrop.z_index = -50
+
+	if _platform_visual == null:
+		_platform_visual = PlatformVisual2D.new()
+		_platform_visual.name = "PlatformVisual"
+		_platform_visual.z_index = -5
+		add_child(_platform_visual)
+	else:
+		_platform_visual.z_index = -5
 
 
 func _exit_tree() -> void:
@@ -101,7 +126,8 @@ func _attach_optional_systems() -> void:
 				vfx_node.name = "VFXManager"
 				add_child(vfx_node)
 				if vfx_node.has_method("set_shake_target"):
-					vfx_node.call("set_shake_target", self)
+					var shake_target: Node2D = _arena_camera if _arena_camera != null else self
+					vfx_node.call("set_shake_target", shake_target)
 
 	if ResourceLoader.exists(SFX_SYNTH_PATH):
 		var sfx_script: Script = load(SFX_SYNTH_PATH) as Script
@@ -110,6 +136,16 @@ func _attach_optional_systems() -> void:
 			if sfx_node != null:
 				sfx_node.name = "SFXSynthesizer"
 				add_child(sfx_node)
+				_sfx_synth = sfx_node
+
+	if ResourceLoader.exists(BGM_SEQUENCER_PATH):
+		var bgm_script: Script = load(BGM_SEQUENCER_PATH) as Script
+		if bgm_script != null and bgm_script.can_instantiate():
+			var bgm_node: BgmSequencer = bgm_script.new() as BgmSequencer
+			if bgm_node != null:
+				bgm_node.name = "BgmSequencer"
+				add_child(bgm_node)
+				_bgm_sequencer = bgm_node
 
 
 func _attach_overlays() -> void:
@@ -135,58 +171,14 @@ func _attach_overlays() -> void:
 			_touch_controls.pause_pressed.connect(_pause_overlay.toggle_pause)
 
 
-func _generate_atmosphere_props() -> void:
-	_stars.clear()
-	_clouds.clear()
-	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
-	rng.seed = 1984
-	for _i: int in range(54):
-		_stars.append({
-			"pos": Vector2(rng.randf_range(8.0, VIEWPORT_WIDTH - 8.0), rng.randf_range(16.0, 270.0)),
-			"phase": rng.randf_range(0.0, TAU),
-			"speed": rng.randf_range(1.6, 4.2),
-			"size": 2.0 if rng.randf() > 0.35 else 1.5,
-		})
-
-	for _j: int in range(7):
-		_clouds.append({
-			"x": rng.randf_range(0.0, VIEWPORT_WIDTH),
-			"y": rng.randf_range(38.0, 178.0),
-			"width": rng.randf_range(52.0, 112.0),
-			"height": rng.randf_range(16.0, 26.0),
-			"speed": rng.randf_range(7.0, 18.0),
-		})
-
-
 func _process(delta: float) -> void:
 	if _in_bonus_stage:
 		return
-
-	_anim_time += delta
-
-	for cloud: Dictionary in _clouds:
-		var cx: float = float(cloud["x"]) + float(cloud["speed"]) * delta
-		var cw: float = float(cloud["width"])
-		if cx - cw * 0.6 > VIEWPORT_WIDTH:
-			cx = -cw * 0.6
-		cloud["x"] = cx
-
-	if _current_level != null and _current_level.atmosphere_theme == &"storm":
-		_lightning_cooldown -= delta
-		if _lightning_cooldown <= 0.0:
-			_lightning_alpha = 0.28
-			_lightning_cooldown = 4.2 + fmod(_anim_time * 1.7, 3.6)
-		if _lightning_alpha > 0.0:
-			_lightning_alpha = maxf(0.0, _lightning_alpha - delta * 1.4)
-	else:
-		_lightning_alpha = 0.0
 
 	if not GameManager.is_game_over and not _wave_pending and not _storm_spawned_for_wave and storm_cloud_delay_sec > 0.0:
 		_storm_elapsed += delta
 		if _storm_elapsed >= storm_cloud_delay_sec:
 			spawn_storm_cloud_now()
-
-	queue_redraw()
 
 
 func start_new_game() -> void:
@@ -208,6 +200,10 @@ func start_new_game() -> void:
 	_clear_entities()
 	GameManager.reset_game()
 	_current_level = LevelCatalog.get_level_for_wave(1)
+	if _scenery_backdrop != null:
+		_scenery_backdrop.configure_from_level(_current_level)
+	if _bgm_sequencer != null:
+		_bgm_sequencer.play_theme(BgmSequencer.THEME_CLASSIC)
 	_hud.set_level_name(_current_level.level_name)
 	_hud.refresh_from_manager()
 	_spawn_players()
@@ -232,6 +228,8 @@ func spawn_storm_cloud_now() -> StormCloud:
 	add_child(cloud)
 	_storm_cloud = cloud
 	_storm_spawned_for_wave = true
+	if _bgm_sequencer != null:
+		_bgm_sequencer.set_tension_mode(true)
 	return cloud
 
 
@@ -348,7 +346,13 @@ func _rebuild_level_geometry(level: LevelDefinition) -> void:
 		_flippers_root.add_child(flipper)
 		_active_flippers.append(flipper)
 
-	queue_redraw()
+	if _platform_visual != null:
+		_platform_visual.configure_platforms(
+			level.platforms,
+			level.platform_body_color,
+			level.platform_top_color,
+			level.atmosphere_theme
+		)
 
 
 func _spawn_wave(wave_num: int) -> void:
@@ -359,6 +363,12 @@ func _spawn_wave(wave_num: int) -> void:
 	_clear_storm_hazards()
 	_clear_enemies()
 	_rebuild_level_geometry(_current_level)
+	if _scenery_backdrop != null:
+		_scenery_backdrop.configure_from_level(_current_level)
+	if _bgm_sequencer != null:
+		_bgm_sequencer.set_tension_mode(false)
+	if _sfx_synth != null and _sfx_synth.has_method("play_sfx"):
+		_sfx_synth.call("play_sfx", SFXSynthesizer.SOUND_WAVE_START)
 
 	for p: Player in _players:
 		if not is_instance_valid(p):
@@ -400,6 +410,8 @@ func _enter_bonus_stage(next_wave: int) -> BonusStage:
 	_in_bonus_stage = true
 	_pending_wave_after_bonus = maxi(1, next_wave)
 	_set_arena_gameplay_active(false)
+	if _bgm_sequencer != null:
+		_bgm_sequencer.play_theme(BgmSequencer.THEME_BONUS_STAGE)
 
 	var stage: BonusStage = BONUS_STAGE_SCENE.instantiate() as BonusStage
 	stage.name = "BonusStage"
@@ -407,7 +419,6 @@ func _enter_bonus_stage(next_wave: int) -> BonusStage:
 	stage.bonus_stage_finished.connect(_on_bonus_stage_finished)
 	add_child(stage)
 	_bonus_stage = stage
-	queue_redraw()
 	return stage
 
 
@@ -419,6 +430,8 @@ func _on_bonus_stage_finished(bonus_score: int, _perfect: bool) -> void:
 		GameManager.add_score(bonus_score)
 	var next_wave: int = _pending_wave_after_bonus
 	_cleanup_bonus_stage()
+	if _bgm_sequencer != null:
+		_bgm_sequencer.play_theme(BgmSequencer.THEME_CLASSIC)
 	if is_inside_tree() and not GameManager.is_game_over:
 		_spawn_wave(next_wave)
 
@@ -437,6 +450,11 @@ func _cleanup_bonus_stage() -> void:
 
 func _set_arena_gameplay_active(active: bool) -> void:
 	var mode: Node.ProcessMode = Node.PROCESS_MODE_INHERIT if active else Node.PROCESS_MODE_DISABLED
+	if _scenery_backdrop != null:
+		_scenery_backdrop.visible = active
+		_scenery_backdrop.process_mode = mode
+	if _platform_visual != null:
+		_platform_visual.visible = active
 	if _platforms_root != null:
 		_platforms_root.visible = active
 		_platforms_root.process_mode = mode
@@ -541,153 +559,24 @@ func _on_enemy_defeated(enemy: Node, _attacker: Node, points: int) -> void:
 	tw.tween_callback(popup.queue_free)
 
 
-func _draw() -> void:
-	if _in_bonus_stage:
-		return
-
-	var level: LevelDefinition = _current_level
-	var top_col: Color = level.sky_top_color if level != null else Color(0.04, 0.06, 0.14)
-	var bot_col: Color = level.sky_bottom_color if level != null else Color(0.10, 0.14, 0.28)
-	var theme: StringName = level.atmosphere_theme if level != null else &"night"
-
-	# 1. Vertical sky gradient
-	var sky_pts: PackedVector2Array = PackedVector2Array([
-		Vector2(0.0, 0.0),
-		Vector2(VIEWPORT_WIDTH, 0.0),
-		Vector2(VIEWPORT_WIDTH, VIEWPORT_HEIGHT),
-		Vector2(0.0, VIEWPORT_HEIGHT),
-	])
-	var sky_cols: PackedColorArray = PackedColorArray([top_col, top_col, bot_col, bot_col])
-	draw_polygon(sky_pts, sky_cols)
-
-	# 2. Theme atmosphere details
-	if theme == &"night":
-		_draw_twinkling_stars(1.0)
-		_draw_night_celestials(level)
-	elif theme == &"storm":
-		_draw_twinkling_stars(0.45)
-		_draw_clouds(Color(0.18, 0.24, 0.32, 0.55), Color(0.10, 0.15, 0.22, 0.45))
-		_draw_storm_rain()
-		if _lightning_alpha > 0.01:
-			draw_rect(Rect2(0.0, 0.0, VIEWPORT_WIDTH, VIEWPORT_HEIGHT), Color(0.85, 0.95, 1.0, _lightning_alpha))
-	elif theme == &"sunset":
-		_draw_twinkling_stars(0.35)
-		_draw_sunset_sun()
-		_draw_clouds(Color(1.0, 0.76, 0.54, 0.48), Color(0.86, 0.44, 0.38, 0.36))
-	else:
-		# &"day"
-		_draw_day_sun()
-		_draw_clouds(Color(1.0, 1.0, 1.0, 0.72), Color(0.84, 0.92, 1.0, 0.48))
-
-	# 3. Subtle water shimmer reflections near y = 336
-	_draw_water_shimmer(theme, bot_col)
-
-	# 4. Procedural platforms matching active StaticBody2D colliders
-	if level != null:
-		for rect: Rect2 in level.platforms:
-			_draw_platform(rect, level.platform_body_color, level.platform_top_color)
-
-
-func _draw_twinkling_stars(alpha_scale: float) -> void:
-	for star: Dictionary in _stars:
-		var pos: Vector2 = star["pos"] as Vector2
-		var phase: float = float(star["phase"])
-		var speed: float = float(star["speed"])
-		var sz: float = float(star["size"])
-		var twinkle: float = 0.38 + 0.62 * (0.5 + 0.5 * sin(_anim_time * speed + phase))
-		draw_rect(Rect2(pos, Vector2(sz, sz)), Color(0.90, 0.94, 1.0, twinkle * alpha_scale))
-
-
-func _draw_night_celestials(level: LevelDefinition) -> void:
-	# Crescent moon
-	var moon_pos: Vector2 = Vector2(548.0, 62.0)
-	draw_circle(moon_pos, 14.0, Color(0.96, 0.94, 0.78, 0.85))
-	var mask_col: Color = level.sky_top_color.lerp(level.sky_bottom_color, 0.18) if level != null else Color(0.05, 0.07, 0.16)
-	draw_circle(moon_pos + Vector2(5.0, -3.0), 12.0, mask_col)
-
-	# Subtle aurora ribbon on Balloon Fortress
-	if level != null and level.level_name == "Balloon Fortress":
-		for band: int in range(2):
-			var pts: PackedVector2Array = PackedVector2Array()
-			var base_y: float = 54.0 + float(band) * 26.0
-			for i: int in range(17):
-				var x: float = float(i) * 40.0
-				var y: float = base_y + sin(_anim_time * 1.1 + float(i) * 0.45 + float(band) * 1.4) * 10.0
-				pts.append(Vector2(x, y))
-			var col: Color = Color(0.22, 0.92, 0.76, 0.14) if band == 0 else Color(0.76, 0.38, 0.95, 0.12)
-			draw_polyline(pts, col, 6.0)
-
-
-func _draw_day_sun() -> void:
-	var sun_pos: Vector2 = Vector2(556.0, 62.0)
-	draw_circle(sun_pos, 26.0, Color(1.0, 0.96, 0.72, 0.18))
-	draw_circle(sun_pos, 16.0, Color(1.0, 0.95, 0.68, 0.90))
-
-
-func _draw_sunset_sun() -> void:
-	var sun_pos: Vector2 = Vector2(320.0, 296.0)
-	draw_circle(sun_pos, 52.0, Color(1.0, 0.66, 0.30, 0.18))
-	draw_circle(sun_pos, 32.0, Color(1.0, 0.76, 0.36, 0.65))
-
-
-func _draw_clouds(top_color: Color, base_color: Color) -> void:
-	for cloud: Dictionary in _clouds:
-		var cx: float = float(cloud["x"])
-		var cy: float = float(cloud["y"])
-		var w: float = float(cloud["width"])
-		var h: float = float(cloud["height"])
-		draw_rect(Rect2(cx - w * 0.5, cy, w, h * 0.55), base_color)
-		draw_rect(Rect2(cx - w * 0.38, cy - h * 0.35, w * 0.76, h * 0.55), top_color)
-		draw_rect(Rect2(cx - w * 0.18, cy - h * 0.62, w * 0.42, h * 0.38), top_color)
-
-
-func _draw_storm_rain() -> void:
-	var rain_col: Color = Color(0.62, 0.80, 0.94, 0.16)
-	for i: int in range(22):
-		var rx: float = fposmod(float(i) * 31.0 - _anim_time * 95.0, VIEWPORT_WIDTH)
-		var ry: float = fposmod(float(i) * 47.0 + _anim_time * 240.0, WATER_SURFACE_Y)
-		draw_line(Vector2(rx, ry), Vector2(rx - 4.0, ry + 11.0), rain_col, 1.0)
-
-
-func _draw_water_shimmer(theme: StringName, sky_bottom: Color) -> void:
-	var glint_col: Color = sky_bottom.lightened(0.35)
-	if theme == &"sunset":
-		glint_col = Color(1.0, 0.78, 0.42)
-	elif theme == &"night":
-		glint_col = Color(0.55, 0.82, 1.0)
-	elif theme == &"storm":
-		glint_col = Color(0.45, 0.88, 0.95)
-
-	for i: int in range(12):
-		var sx: float = 152.0 + float(i) * 29.0 + sin(_anim_time * 2.2 + float(i) * 0.9) * 6.0
-		var sy: float = WATER_SURFACE_Y - 3.0 + float(i % 3) * 3.0
-		var sw: float = 10.0 + 6.0 * (0.5 + 0.5 * sin(_anim_time * 3.1 + float(i)))
-		var alpha: float = 0.14 + 0.16 * (0.5 + 0.5 * cos(_anim_time * 2.6 + float(i) * 1.1))
-		draw_rect(Rect2(sx, sy, sw, 2.0), Color(glint_col.r, glint_col.g, glint_col.b, alpha))
-
-
-func _draw_platform(rect: Rect2, body_color: Color, top_color: Color) -> void:
-	draw_rect(rect, body_color)
-	draw_rect(
-		Rect2(rect.position.x, rect.position.y + rect.size.y - 3.0, rect.size.x, 3.0),
-		body_color.darkened(0.32)
-	)
-	var seam_col: Color = body_color.darkened(0.18)
-	var seam_x: float = rect.position.x + 24.0
-	while seam_x < rect.position.x + rect.size.x - 8.0:
-		draw_line(
-			Vector2(seam_x, rect.position.y + 4.0),
-			Vector2(seam_x, rect.position.y + rect.size.y - 3.0),
-			seam_col,
-			1.0
-		)
-		seam_x += 24.0
-	draw_rect(Rect2(rect.position.x, rect.position.y, rect.size.x, 4.0), top_color)
-	draw_rect(Rect2(rect.position.x, rect.position.y, rect.size.x, 1.0), top_color.lightened(0.28))
-
-
 func get_water_zone() -> WaterZone:
 	return _water_zone
+
+
+func get_arena_camera() -> ResponsiveArenaCamera:
+	return _arena_camera
+
+
+func get_scenery_backdrop() -> SceneryBackdrop2D:
+	return _scenery_backdrop
+
+
+func get_platform_visual() -> PlatformVisual2D:
+	return _platform_visual
+
+
+func get_bgm_sequencer() -> BgmSequencer:
+	return _bgm_sequencer
 
 
 func get_current_level() -> LevelDefinition:

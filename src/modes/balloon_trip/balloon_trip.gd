@@ -24,11 +24,16 @@ const BUBBLE_COLLECT_PADDING: float = 15.0
 const PLAYER_FLIGHT_PATH: String = "res://src/resources/presets/player_flight.tres"
 const VFX_MANAGER_PATH: String = "res://src/systems/vfx_manager.gd"
 const SFX_SYNTH_PATH: String = "res://src/systems/sfx_synthesizer.gd"
+const BGM_SEQUENCER_PATH: String = "res://src/systems/bgm_sequencer.gd"
 const SAVE_MANAGER_PATH: String = "res://src/systems/save_manager.gd"
 const TITLE_SCREEN_SCENE: String = "res://src/ui/title_screen.tscn"
 const PAUSE_OVERLAY_SCENE: PackedScene = preload("res://src/ui/pause_overlay.tscn")
 const GAME_OVER_OVERLAY_SCENE: PackedScene = preload("res://src/ui/game_over_overlay.tscn")
 const TOUCH_CONTROLS_SCENE: PackedScene = preload("res://src/ui/touch_controls.tscn")
+
+const WATER_VISUAL_MIN_X: float = -360.0
+const WATER_VISUAL_MAX_X: float = 1000.0
+const WATER_VISUAL_WIDTH: float = WATER_VISUAL_MAX_X - WATER_VISUAL_MIN_X
 
 @export var base_scroll_speed: float = 68.0
 @export var max_scroll_speed: float = 155.0
@@ -55,39 +60,67 @@ var _next_spawn_x: float = 340.0
 var _sparks: Array[Dictionary] = []
 var _bonus_balloons: Array[Dictionary] = []
 var _bubbles: Array[Dictionary] = []
-var _stars: Array[Dictionary] = []
-var _clouds: Array[Dictionary] = []
 var _popups: Array[Dictionary] = []
 var _bursts: Array[Dictionary] = []
 
 var _vfx_manager: Node = null
 var _sfx_synth: Node = null
+var _bgm_sequencer: BgmSequencer = null
 var _flap_tween: Tween = null
 var _pause_overlay: PauseOverlay = null
 var _game_over_overlay: GameOverOverlay = null
 var _touch_controls: TouchControls = null
 
+@onready var _arena_camera: ResponsiveArenaCamera = get_node_or_null("ArenaCamera") as ResponsiveArenaCamera
+@onready var _scenery_backdrop: SceneryBackdrop2D = get_node_or_null("SceneryBackdrop") as SceneryBackdrop2D
 @onready var _runner: CharacterBody2D = $Runner as CharacterBody2D
 @onready var _flight_motor: FlightMotor2D = $Runner/FlightMotor2D as FlightMotor2D
 @onready var _visual: PlayerVisual = $Runner/Visual as PlayerVisual
-@onready var _score_label: Label = $HUD/TopBar/ScoreLabel as Label
-@onready var _dist_label: Label = $HUD/TopBar/DistLabel as Label
-@onready var _rank_label: Label = $HUD/TopBar/RankLabel as Label
-@onready var _best_label: Label = $HUD/TopBar/BestLabel as Label
-@onready var _combo_label: Label = $HUD/TopBar/ComboLabel as Label
-@onready var _slow_label: Label = $HUD/SlowMoLabel as Label
-@onready var _banner_label: Label = $HUD/BannerLabel as Label
+@onready var _hud_root: Control = $HUD/Root as Control
+@onready var _score_label: Label = $HUD/Root/TopBar/ScoreLabel as Label
+@onready var _dist_label: Label = $HUD/Root/TopBar/DistLabel as Label
+@onready var _rank_label: Label = $HUD/Root/TopBar/RankLabel as Label
+@onready var _best_label: Label = $HUD/Root/TopBar/BestLabel as Label
+@onready var _combo_label: Label = $HUD/Root/TopBar/ComboLabel as Label
+@onready var _slow_label: Label = $HUD/Root/SlowMoLabel as Label
+@onready var _banner_label: Label = $HUD/Root/BannerLabel as Label
+@onready var _hint_label: Label = $HUD/Root/HintLabel as Label
 
 
 func _ready() -> void:
 	_rng.randomize()
 	if _flight_motor != null and _flight_motor.config == null:
 		_flight_motor.config = load(PLAYER_FLIGHT_PATH) as FlightConfig
-	_init_background_props()
+	_ensure_camera_and_backdrop()
 	_attach_optional_systems()
 	_attach_overlays()
+	if _hint_label != null and DisplayServer.is_touchscreen_available():
+		_hint_label.visible = false
 	_best_score = _load_saved_best_score()
 	restart_trip()
+
+
+func _ensure_camera_and_backdrop() -> void:
+	if _arena_camera == null:
+		_arena_camera = ResponsiveArenaCamera.new()
+		_arena_camera.name = "ArenaCamera"
+		add_child(_arena_camera)
+	_arena_camera.recenter()
+	_arena_camera.make_current()
+
+	if _scenery_backdrop == null:
+		_scenery_backdrop = SceneryBackdrop2D.new()
+		_scenery_backdrop.name = "SceneryBackdrop"
+		_scenery_backdrop.z_index = -50
+		add_child(_scenery_backdrop)
+	else:
+		_scenery_backdrop.z_index = -50
+	_scenery_backdrop.configure_custom(&"night", Color(0.02, 0.03, 0.11), Color(0.06, 0.10, 0.25), true, false)
+
+
+func _input(event: InputEvent) -> void:
+	if _hint_label != null and _hint_label.visible and (event is InputEventScreenTouch or event is InputEventScreenDrag):
+		_hint_label.visible = false
 
 
 func _exit_tree() -> void:
@@ -141,7 +174,8 @@ func _attach_optional_systems() -> void:
 				add_child(vfx_node)
 				_vfx_manager = vfx_node
 				if vfx_node.has_method("set_shake_target"):
-					vfx_node.call("set_shake_target", self)
+					var shake_target: Node2D = _arena_camera if _arena_camera != null else self
+					vfx_node.call("set_shake_target", shake_target)
 
 	if ResourceLoader.exists(SFX_SYNTH_PATH):
 		var sfx_script: Script = load(SFX_SYNTH_PATH) as Script
@@ -151,6 +185,15 @@ func _attach_optional_systems() -> void:
 				sfx_node.name = "SFXSynthesizer"
 				add_child(sfx_node)
 				_sfx_synth = sfx_node
+
+	if ResourceLoader.exists(BGM_SEQUENCER_PATH):
+		var bgm_script: Script = load(BGM_SEQUENCER_PATH) as Script
+		if bgm_script != null and bgm_script.can_instantiate():
+			var bgm_node: BgmSequencer = bgm_script.new() as BgmSequencer
+			if bgm_node != null:
+				bgm_node.name = "BgmSequencer"
+				add_child(bgm_node)
+				_bgm_sequencer = bgm_node
 
 
 func _load_saved_best_score() -> int:
@@ -183,31 +226,6 @@ func _save_best_score(final_score: int) -> Dictionary:
 	}
 
 
-func _init_background_props() -> void:
-	_stars.clear()
-	_clouds.clear()
-	var bg_rng: RandomNumberGenerator = RandomNumberGenerator.new()
-	bg_rng.seed = 2026
-	for i: int in range(64):
-		var layer: int = 0 if (i % 3 != 0) else 1
-		_stars.append({
-			"x": bg_rng.randf_range(0.0, VIEWPORT_WIDTH),
-			"y": bg_rng.randf_range(24.0, 290.0),
-			"phase": bg_rng.randf_range(0.0, TAU),
-			"speed": bg_rng.randf_range(1.8, 4.6),
-			"size": 1.5 if layer == 0 else 2.2,
-			"parallax": 0.18 if layer == 0 else 0.36,
-		})
-	for j: int in range(6):
-		_clouds.append({
-			"x": bg_rng.randf_range(0.0, VIEWPORT_WIDTH),
-			"y": bg_rng.randf_range(52.0, 210.0),
-			"width": bg_rng.randf_range(64.0, 118.0),
-			"height": bg_rng.randf_range(16.0, 24.0),
-			"parallax": bg_rng.randf_range(0.24, 0.44),
-		})
-
-
 func restart_trip() -> void:
 	_restore_runtime_state()
 	if _pause_overlay != null:
@@ -229,6 +247,13 @@ func restart_trip() -> void:
 	_slow_factor = 0.55
 	_scroll_offset = 0.0
 	_next_spawn_x = 340.0
+
+	if _scenery_backdrop != null:
+		_scenery_backdrop.set_scroll_offset(0.0)
+		_scenery_backdrop.set_slow_mo_tint(false)
+	if _bgm_sequencer != null:
+		_bgm_sequencer.play_theme(BgmSequencer.THEME_BALLOON_TRIP)
+		_bgm_sequencer.set_tension_mode(false)
 
 	_sparks.clear()
 	_bonus_balloons.clear()
@@ -275,6 +300,8 @@ func _physics_process(delta: float) -> void:
 	_update_visual_effects(delta)
 
 	if _run_over:
+		if _scenery_backdrop != null:
+			_scenery_backdrop.set_slow_mo_tint(false)
 		queue_redraw()
 		return
 
@@ -292,7 +319,10 @@ func _physics_process(delta: float) -> void:
 	_distance_m = int(_distance_px / PIXELS_PER_METER)
 	_scroll_offset += dx
 
-	_scroll_background(dx)
+	if _scenery_backdrop != null:
+		_scenery_backdrop.set_scroll_offset(_scroll_offset)
+		_scenery_backdrop.set_slow_mo_tint(_slow_timer > 0.0 and not _run_over)
+
 	_step_runner(delta)
 	_step_world_objects(delta, dx)
 
@@ -310,21 +340,6 @@ func _physics_process(delta: float) -> void:
 
 	_update_hud()
 	queue_redraw()
-
-
-func _scroll_background(dx: float) -> void:
-	for star: Dictionary in _stars:
-		var sx: float = float(star["x"]) - dx * float(star["parallax"])
-		if sx < -4.0:
-			sx += VIEWPORT_WIDTH + 8.0
-		star["x"] = sx
-
-	for cloud: Dictionary in _clouds:
-		var cx: float = float(cloud["x"]) - dx * float(cloud["parallax"])
-		var cw: float = float(cloud["width"])
-		if cx + cw * 0.6 < 0.0:
-			cx = VIEWPORT_WIDTH + cw * 0.6
-		cloud["x"] = cx
 
 
 func _step_runner(delta: float) -> void:
@@ -465,6 +480,8 @@ func apply_spark_hit() -> void:
 	if _balloons <= 0:
 		_finish_trip("sparks")
 	else:
+		if _balloons == 1 and _bgm_sequencer != null:
+			_bgm_sequencer.set_tension_mode(true)
 		_invuln_timer = invulnerability_duration
 		if _visual != null:
 			_visual.is_invulnerable = true
@@ -624,6 +641,22 @@ func get_game_over_overlay() -> GameOverOverlay:
 	return _game_over_overlay
 
 
+func get_arena_camera() -> ResponsiveArenaCamera:
+	return _arena_camera
+
+
+func get_scenery_backdrop() -> SceneryBackdrop2D:
+	return _scenery_backdrop
+
+
+func get_bgm_sequencer() -> BgmSequencer:
+	return _bgm_sequencer
+
+
+func get_hud_root() -> Control:
+	return _hud_root
+
+
 func _spawn_popup(pos: Vector2, text: String, color: Color) -> void:
 	_popups.append({
 		"pos": pos,
@@ -705,44 +738,7 @@ func _update_hud() -> void:
 
 
 func _draw() -> void:
-	# 1. Deep starry night gradient
-	var top_col: Color = Color(0.02, 0.03, 0.11)
-	var bot_col: Color = Color(0.06, 0.10, 0.25)
-	var sky_pts: PackedVector2Array = PackedVector2Array([
-		Vector2(0.0, 0.0),
-		Vector2(VIEWPORT_WIDTH, 0.0),
-		Vector2(VIEWPORT_WIDTH, VIEWPORT_HEIGHT),
-		Vector2(0.0, VIEWPORT_HEIGHT),
-	])
-	draw_polygon(sky_pts, PackedColorArray([top_col, top_col, bot_col, bot_col]))
-
-	# 2. Crescent moon
-	var moon_pos: Vector2 = Vector2(548.0, 62.0)
-	draw_circle(moon_pos, 15.0, Color(0.98, 0.95, 0.78, 0.88))
-	draw_circle(moon_pos + Vector2(5.5, -3.0), 13.0, Color(0.03, 0.05, 0.14))
-
-	# 3. Twinkling parallax stars
-	for star: Dictionary in _stars:
-		var sx: float = float(star["x"])
-		var sy: float = float(star["y"])
-		var sz: float = float(star["size"])
-		var twinkle: float = 0.36 + 0.64 * (0.5 + 0.5 * sin(_anim_time * float(star["speed"]) + float(star["phase"])))
-		draw_rect(Rect2(Vector2(sx, sy), Vector2(sz, sz)), Color(0.90, 0.95, 1.0, twinkle))
-
-	# 4. Distant scrolling night clouds
-	for cloud: Dictionary in _clouds:
-		var cx: float = float(cloud["x"])
-		var cy: float = float(cloud["y"])
-		var cw: float = float(cloud["width"])
-		var ch: float = float(cloud["height"])
-		draw_rect(Rect2(cx - cw * 0.5, cy, cw, ch * 0.55), Color(0.10, 0.16, 0.32, 0.40))
-		draw_rect(Rect2(cx - cw * 0.36, cy - ch * 0.34, cw * 0.72, ch * 0.52), Color(0.14, 0.22, 0.42, 0.36))
-
-	# 5. Subtle slow-mo tint overlay
-	if _slow_timer > 0.0 and not _run_over:
-		draw_rect(Rect2(0.0, 0.0, VIEWPORT_WIDTH, WATER_SURFACE_Y), Color(0.20, 0.85, 1.0, 0.07))
-
-	# 6. Bonus balloons (glossy via BalloonVisual2D)
+	# 1. Bonus balloons (glossy via BalloonVisual2D)
 	for balloon: Dictionary in _bonus_balloons:
 		if bool(balloon.get("collected", false)):
 			continue
@@ -752,7 +748,7 @@ func _draw() -> void:
 		var phase: float = float(balloon.get("phase", 0.0))
 		BalloonVisual2D.draw_balloon(self, pos + Vector2(0.0, rad + 13.0), pos, rad, col, _anim_time, phase, -1.2)
 
-	# 7. Slow-mo / bonus bubbles
+	# 2. Slow-mo / bonus bubbles
 	for bubble: Dictionary in _bubbles:
 		if bool(bubble.get("collected", false)):
 			continue
@@ -765,14 +761,14 @@ func _draw() -> void:
 		draw_arc(bpos, r * 0.72, 0.4, 2.2, 10, Color(0.92, 0.64, 1.0, 0.55), 1.2)
 		draw_circle(bpos + Vector2(-r * 0.34, -r * 0.34), maxf(1.4, r * 0.24), Color(1.0, 1.0, 1.0, 0.90))
 
-	# 8. Electric lightning sparks
+	# 3. Electric lightning sparks
 	for spark: Dictionary in _sparks:
 		var spos: Vector2 = Vector2(float(spark["x"]), float(spark["y"]))
 		var srad: float = float(spark.get("radius", TripSpawner.SPARK_RADIUS))
 		var phase: float = float(spark.get("phase", 0.0))
 		_draw_spark(spos, srad, phase, bool(spark.get("oscillating", false)))
 
-	# 9. Lightweight burst particles and floating popups
+	# 4. Lightweight burst particles and floating popups
 	for part: Dictionary in _bursts:
 		var t: float = clampf(float(part["age"]) / maxf(0.01, float(part["lifetime"])), 0.0, 1.0)
 		var pcol: Color = part["color"] as Color
@@ -789,16 +785,16 @@ func _draw() -> void:
 			var ppos: Vector2 = pop["pos"] as Vector2
 			draw_string(font, ppos + Vector2(-18.0, 0.0), str(pop["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, pcol)
 
-	# 10. Animated scrolling water at bottom (y = 336)
-	draw_rect(Rect2(0.0, WATER_SURFACE_Y, VIEWPORT_WIDTH, VIEWPORT_HEIGHT - WATER_SURFACE_Y), Color(0.05, 0.22, 0.54, 0.94))
+	# 5. Animated scrolling water extended seamlessly across [-360, 1000]
+	draw_rect(Rect2(WATER_VISUAL_MIN_X, WATER_SURFACE_Y, WATER_VISUAL_WIDTH, VIEWPORT_HEIGHT - WATER_SURFACE_Y + 24.0), Color(0.05, 0.22, 0.54, 0.94))
 	var wave_pts: PackedVector2Array = PackedVector2Array()
-	for i: int in range(33):
-		var wx: float = float(i) * 20.0
+	for i: int in range(69):
+		var wx: float = WATER_VISUAL_MIN_X + float(i) * 20.0
 		var wy: float = WATER_SURFACE_Y + sin(_anim_time * 4.4 + (wx + _scroll_offset) * 0.045) * 2.5
 		wave_pts.append(Vector2(wx, wy))
 	draw_polyline(wave_pts, Color(0.36, 0.80, 1.0), 2.4)
-	for s: int in range(10):
-		var rx: float = fposmod(float(s) * 68.0 - _scroll_offset * 0.65, VIEWPORT_WIDTH)
+	for s: int in range(22):
+		var rx: float = WATER_VISUAL_MIN_X + fposmod(float(s) * 64.0 - _scroll_offset * 0.65, WATER_VISUAL_WIDTH)
 		var ry: float = WATER_SURFACE_Y + 7.0 + float(s % 3) * 5.0
 		draw_rect(Rect2(rx, ry, 18.0, 2.0), Color(0.42, 0.84, 1.0, 0.28))
 

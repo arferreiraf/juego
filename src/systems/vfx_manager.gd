@@ -86,10 +86,10 @@ func _exit_tree() -> void:
 
 func set_shake_target(target: Node2D) -> void:
 	if _shake_target != null and _shake_target != target and is_instance_valid(_shake_target):
-		_shake_target.position = Vector2.ZERO
+		_apply_shake_offset(_shake_target, Vector2.ZERO)
 	_shake_target = target
 	if _shake_target != null and is_instance_valid(_shake_target) and not is_shaking():
-		_shake_target.position = Vector2.ZERO
+		_apply_shake_offset(_shake_target, Vector2.ZERO)
 
 
 func get_active_particle_count() -> int:
@@ -163,10 +163,10 @@ func _process(delta: float) -> void:
 			var remaining_ratio: float = 1.0 - (_shake_elapsed / _shake_duration)
 			var mag: float = _shake_intensity * remaining_ratio
 			if is_instance_valid(_shake_target):
-				_shake_target.position = Vector2(
+				_apply_shake_offset(_shake_target, Vector2(
 					_rng.randf_range(-mag, mag),
 					_rng.randf_range(-mag, mag)
-				)
+				))
 
 	if not _particles.is_empty():
 		needs_redraw = true
@@ -228,7 +228,15 @@ func _restore_hitstop() -> void:
 
 func _reset_shake_target() -> void:
 	if _shake_target != null and is_instance_valid(_shake_target):
-		_shake_target.position = Vector2.ZERO
+		_apply_shake_offset(_shake_target, Vector2.ZERO)
+
+
+func _apply_shake_offset(target: Node2D, offset_vec: Vector2) -> void:
+	if target is Camera2D:
+		var cam: Camera2D = target as Camera2D
+		cam.offset = offset_vec
+	else:
+		target.position = offset_vec
 
 
 func _get_node_world_pos(node: Node, offset: Vector2 = Vector2.ZERO) -> Vector2:

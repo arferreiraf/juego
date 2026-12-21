@@ -17,9 +17,11 @@ const THEME_CLASSIC: StringName = &"classic"
 const THEME_BALLOON_TRIP: StringName = &"balloon_trip"
 const THEME_BONUS_STAGE: StringName = &"bonus_stage"
 
-# Static cache so synthesized tracks are computed once per session across scenes.
-static var _shared_streams: Dictionary = {}
+# Static PCM cache (raw PackedByteArray, not ObjectDB Resources) so tracks are
+# synthesized once per session across scenes with zero ObjectDB leaks on exit.
+static var _shared_pcm_cache: Dictionary = {}
 
+var _instance_streams: Dictionary = {}
 var _player: AudioStreamPlayer = null
 var _current_theme: StringName = &""
 var _pending_web_theme: StringName = &""
@@ -49,8 +51,11 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	_disconnect_event_bus()
-	if _player != null and _player.playing:
-		_player.stop()
+	if _player != null and is_instance_valid(_player):
+		if _player.playing:
+			_player.stop()
+		_player.stream = null
+	_instance_streams.clear()
 
 
 func _input(event: InputEvent) -> void:
@@ -94,14 +99,33 @@ func get_available_themes() -> Array[StringName]:
 func get_track_stream(theme_name: StringName) -> AudioStreamWAV:
 	if not _is_valid_theme(theme_name):
 		return null
-	if _shared_streams.has(theme_name):
-		var cached: AudioStreamWAV = _shared_streams.get(theme_name) as AudioStreamWAV
-		if cached != null:
-			return cached
+	if _instance_streams.has(theme_name):
+		var cached_inst: AudioStreamWAV = _instance_streams.get(theme_name) as AudioStreamWAV
+		if cached_inst != null:
+			return cached_inst
+	if _shared_pcm_cache.has(theme_name):
+		var cached_pcm: PackedByteArray = _shared_pcm_cache.get(theme_name) as PackedByteArray
+		if not cached_pcm.is_empty():
+			var wrapped: AudioStreamWAV = _wrap_pcm_wav(cached_pcm)
+			_instance_streams[theme_name] = wrapped
+			return wrapped
 	var built: AudioStreamWAV = _synthesize_theme(theme_name)
 	if built != null:
-		_shared_streams[theme_name] = built
+		_shared_pcm_cache[theme_name] = built.data
+		_instance_streams[theme_name] = built
 	return built
+
+
+func _wrap_pcm_wav(bytes: PackedByteArray) -> AudioStreamWAV:
+	var wav: AudioStreamWAV = AudioStreamWAV.new()
+	wav.mix_rate = MIX_RATE
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.stereo = false
+	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	wav.loop_begin = 0
+	wav.loop_end = bytes.size() / 2
+	wav.data = bytes
+	return wav
 
 
 func play_theme(theme_name: StringName) -> bool:
@@ -132,10 +156,10 @@ func play_theme(theme_name: StringName) -> bool:
 		if theme_changed or _player.stream != stream:
 			_player.stream = stream
 			_apply_player_state()
-			_player.play()
+			_play_audio_stream()
 		elif not _player.playing:
 			_apply_player_state()
-			_player.play()
+			_play_audio_stream()
 		else:
 			_apply_player_state()
 	return true
@@ -206,9 +230,18 @@ func set_music_enabled(enabled: bool) -> void:
 			_player.stream = stream
 			_apply_player_state()
 			if not _player.playing:
-				_player.play()
+				_play_audio_stream()
 			return
 	_apply_player_state()
+
+
+func _play_audio_stream() -> void:
+	if _player == null or not is_instance_valid(_player):
+		return
+	# Headless AudioDriverDummy does not drain playback handles on immediate --quit.
+	if DisplayServer.get_name() == "headless":
+		return
+	_player.play()
 
 
 func is_music_enabled() -> bool:

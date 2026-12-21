@@ -7,18 +7,20 @@ layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_right = 640.0
-offset_bottom = 360.0
 grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("1")
 
 [node name="HeaderBox" type="VBoxContainer" parent="."]
-layout_mode = 0
-offset_left = 110.0
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -210.0
 offset_top = 14.0
-offset_right = 530.0
+offset_right = 210.0
 offset_bottom = 86.0
+grow_horizontal = 2
 theme_override_constants/separation = 2
 alignment = 1
 
@@ -33,11 +35,15 @@ text = "R E M I X   E D I T I O N"
 horizontal_alignment = 1
 
 [node name="MenuPanel" type="PanelContainer" parent="."]
-layout_mode = 0
-offset_left = 172.0
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -148.0
 offset_top = 92.0
-offset_right = 468.0
+offset_right = 148.0
 offset_bottom = 252.0
+grow_horizontal = 2
 
 [node name="Margin" type="MarginContainer" parent="MenuPanel"]
 layout_mode = 2
@@ -72,11 +78,15 @@ layout_mode = 2
 text = "2P FRIENDLY POP: ON"
 
 [node name="ScoresPanel" type="PanelContainer" parent="."]
-layout_mode = 0
-offset_left = 72.0
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -248.0
 offset_top = 260.0
-offset_right = 568.0
+offset_right = 248.0
 offset_bottom = 312.0
+grow_horizontal = 2
 
 [node name="Margin" type="MarginContainer" parent="ScoresPanel"]
 layout_mode = 2
@@ -114,11 +124,15 @@ horizontal_alignment = 1
 vertical_alignment = 1
 
 [node name="ControlsLabel" type="Label" parent="."]
-layout_mode = 0
-offset_left = 16.0
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -304.0
 offset_top = 324.0
-offset_right = 624.0
+offset_right = 304.0
 offset_bottom = 344.0
+grow_horizontal = 2
 text = "P1: WASD/ARROWS + SPACE   |   P2: J/L + I   |   UP/DOWN + ENTER: SELECT"
 horizontal_alignment = 1
 vertical_alignment = 1
